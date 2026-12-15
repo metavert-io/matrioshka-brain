@@ -4,6 +4,8 @@
 
 A two-speed brain for Solana markets that AI agents operate. **System 1** perceives, decides and acts in microseconds: a deterministic decision engine fed straight from Solana. **System 2** discovers, researches and learns: it chooses which pools to watch from CoinGecko's on-chain data, screens them, keeps evidence for every number, replays history and trains models. Agents such as Claude Code work it over MCP: they take items from its agenda, write memos that cite stored evidence, and propose paper policies that the brain checks, replays and loads into System 1.
 
+https://github.com/user-attachments/assets/ed521dff-967d-4d54-8747-2881ba663b67
+
 A Matrioshka brain is a star-sized computer: nested shells around a sun, each running on the heat of the one inside. Here the sun is Solana's live market. The inner shell is the fast engine, the middle shell is what is known now (with evidence), and the outer shell is slow research and learning.
 
 **Live:** https://matrioshka.metavert.io
