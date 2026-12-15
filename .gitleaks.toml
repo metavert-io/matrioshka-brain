@@ -1,0 +1,7 @@
+# gitleaks settings: the default rules, minus known false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Solana token and pool addresses in recorded API fixtures"
+paths = ['''crates/perceive/tests/fixtures/.*\.json''']

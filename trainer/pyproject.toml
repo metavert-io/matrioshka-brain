@@ -1,0 +1,28 @@
+[project]
+name = "mb-trainer"
+version = "0.1.0"
+description = "Trains LightGBM models on Matrioshka-brain label exports and writes them as mb-models GBDT artifacts"
+license = "MIT"
+requires-python = "==3.13.*"
+# Exact pins: the artifact hash depends on the library versions (they are
+# recorded in the manifest) and on LightGBM's numerics.
+dependencies = [
+    "blake3==1.0.12",
+    "lightgbm==4.7.0",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[project.scripts]
+mb-trainer = "mb_trainer.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

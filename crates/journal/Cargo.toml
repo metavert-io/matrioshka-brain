@@ -1,0 +1,22 @@
+[package]
+name = "mb-journal"
+description = "System 1's append-only, crash-safe trading journal with group commit and tailing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+crc32fast.workspace = true
+rtrb.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+postcard.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "journal"
+harness = false

@@ -1,0 +1,33 @@
+# build output
+target/
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+
+# runtime data (evidence blobs, event logs, probe reports)
+/data/
+
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# tooling
+.taste-skill/
+.agents/
+.claude/
+.DS_Store
+
+# deploy specifics (local only)
+fly.toml
+deploy.env
+deploy.sh
+CLAUDE.local.md
+
+# local run output
+evals/out/
+*.log
+__pycache__/
+web/test-results/

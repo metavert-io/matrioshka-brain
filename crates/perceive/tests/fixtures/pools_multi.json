@@ -1,0 +1,105 @@
+{
+ "data": [
+  {
+   "id": "solana_uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.000620397141883116897577631140980943266179172834898350710110152448",
+    "base_token_price_native_currency": "0.00000882515370238536",
+    "quote_token_price_usd": "71.086749003860950035112023006762442175733533704",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": "0.000008825153702",
+    "quote_token_price_base_token": "113312.4740626",
+    "address": "uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU",
+    "name": "Jellykit / SOL",
+    "pool_name": "Jellykit / SOL",
+    "pool_fee_percentage": null,
+    "pool_created_at": "2026-12-02T07:46:35Z",
+    "fdv_usd": "597160.462967376",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "-2.654",
+     "m15": "4.776",
+     "m30": "-1.82",
+     "h1": "23.692",
+     "h6": "3.456",
+     "h24": "2006.212"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 32,
+      "sells": 33,
+      "buyers": 27,
+      "sellers": 26,
+      "unique_traders": 45
+     },
+     "m15": {
+      "buys": 133,
+      "sells": 107,
+      "buyers": 96,
+      "sellers": 80,
+      "unique_traders": 147
+     },
+     "m30": {
+      "buys": 323,
+      "sells": 277,
+      "buyers": 187,
+      "sellers": 183,
+      "unique_traders": 307
+     },
+     "h1": {
+      "buys": 997,
+      "sells": 872,
+      "buyers": 461,
+      "sellers": 486,
+      "unique_traders": 735
+     },
+     "h6": {
+      "buys": 5844,
+      "sells": 4874,
+      "buyers": 2070,
+      "sellers": 2115,
+      "unique_traders": 3098
+     },
+     "h24": {
+      "buys": 56372,
+      "sells": 46516,
+      "buyers": 11693,
+      "sellers": 10412,
+      "unique_traders": 14064
+     }
+    },
+    "volume_usd": {
+     "m5": "1758.0182680946",
+     "m15": "8480.0698560692",
+     "m30": "25981.5440067746",
+     "h1": "107745.40845459",
+     "h6": "551488.661340227",
+     "h24": "5611212.22808435"
+    },
+    "reserve_in_usd": "71446.5982",
+    "locked_liquidity_percentage": "100.0"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "pumpswap",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ]
+}

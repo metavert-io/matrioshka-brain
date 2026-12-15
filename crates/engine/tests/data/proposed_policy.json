@@ -1,0 +1,44 @@
+{
+  "contract": 1,
+  "name": "momentum-T1pool",
+  "version": 1,
+  "description": "Momentum on hot PumpSwap pools: 5-minute rise with buy-side vault flow",
+  "mode": "paper",
+  "instruments": {
+    "ids": [
+      1
+    ]
+  },
+  "model": null,
+  "entry": "price_usd > 0",
+  "exit": {
+    "take_profit_pct": 12.0,
+    "stop_loss_pct": 6.0,
+    "max_hold_s": 1200,
+    "rule": "vault_buy_share_5m < 0.35"
+  },
+  "size": {
+    "quote_per_trade": 0.5
+  },
+  "limits": {
+    "max_positions": 3,
+    "max_notional_quote": 1.5,
+    "max_entries_per_hour": 6,
+    "max_slippage_bps": 300,
+    "min_liquidity_quote": 40.0,
+    "daily_loss_quote": 1.5
+  },
+  "invalidations": {
+    "max_ref_gap_pct": 5.0,
+    "reserve_drop_pct": 30.0,
+    "reserve_drop_window_s": 60,
+    "rules": [
+      "mint_authority == 1 or freeze_authority == 1",
+      "quote_reserve_usd < 10000",
+      "top10_pct > 45"
+    ]
+  },
+  "latency_budget_ms": 1500,
+  "valid_from": 1796000000000000,
+  "expires_at": 1796000090000000
+}

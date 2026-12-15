@@ -1,0 +1,45 @@
+[package]
+name = "mb-brain"
+description = "The brain process: control plane and System 2 (perception in Phase 1)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mb-brain"
+path = "src/main.rs"
+
+[dependencies]
+mb-anchor.workspace = true
+blake3.workspace = true
+bs58.workspace = true
+mb-journal.workspace = true
+mb-types.workspace = true
+mb-contracts.workspace = true
+mb-store.workspace = true
+mb-perceive.workspace = true
+mb-features.workspace = true
+mb-models.workspace = true
+mb-service.workspace = true
+mb-chain.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+mb-signer = { path = "../signer" }
+mb-swig = { path = "../swig" }
+mb-twin = { path = "../twin" }
+mb-engine.workspace = true
+mb-fakes.workspace = true
+tempfile.workspace = true

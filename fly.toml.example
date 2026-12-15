@@ -1,0 +1,47 @@
+# A starting point for running the brain on Fly.io: copy to fly.toml (which
+# stays out of git), set your app name and region, then
+#   fly apps create your-app-name && fly volumes create mb_data --size 100 -r iad -a your-app-name
+#   fly secrets set COINGECKO_API_KEY=… MB_OWNER_TOKEN=… MB_DB_PASSWORD=…
+#   fly deploy --remote-only --build-arg MB_GIT_COMMIT="$(git rev-parse HEAD)"
+# One machine runs TimescaleDB on localhost, the engine and the brain.
+app = "your-app-name"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 45
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  RUST_LOG = "info"
+  # Daily budgets: size them to your CoinGecko and Helius plans (see .env.example).
+  # MB_CG_DAILY_CREDITS = "8000"
+  # MB_HELIUS_DAILY_CREDITS = "20000"
+
+[[mounts]]
+  source = "mb_data"
+  destination = "/data"
+  initial_size = "100gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 400
+    hard_limit = 500
+
+  [[http_service.checks]]
+    grace_period = "120s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  # Dedicated CPUs keep the decision thread's p99 under 50 µs.
+  size = "performance-2x"
+  memory = "4gb"

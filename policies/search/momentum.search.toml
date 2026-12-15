@@ -1,0 +1,53 @@
+# Rule-search spec for momentum.template.toml: each `${name}`'s range, and
+# the search's settings (the defaults are shown).
+#
+# Folds: [from, to] is cut into `folds` equal slices by time; all but the
+# last train, the last validates the chosen candidates. Fitness: the sum
+# over the training folds of net P&L (SOL) minus drawdown_penalty x the
+# fold's maximum drawdown; fewer than min_trades trades across them is
+# unfit. A variant that fails the policy checks (including the cost guard)
+# is unfit too.
+
+population = 24
+generations = 10
+elite = 4
+candidates = 5
+folds = 4
+min_trades = 10
+drawdown_penalty = 1.0
+# Gaussian mutation, as a fraction of each range; narrows to half by the
+# last generation.
+mutation = 0.15
+
+# Each range: min, max, and optionally step (values snap to min + k x step;
+# default a thousandth of the range) or integer = true.
+[params.ret_5m]
+min = 0.01
+max = 0.08
+step = 0.005
+
+[params.buy_share]
+min = 0.5
+max = 0.8
+step = 0.01
+
+[params.take_profit_pct]
+min = 8.0
+max = 30.0
+step = 0.5
+
+[params.stop_loss_pct]
+min = 3.0
+max = 15.0
+step = 0.5
+
+[params.max_hold_s]
+min = 300
+max = 3600
+step = 60
+integer = true
+
+[params.exit_buy_share]
+min = 0.2
+max = 0.5
+step = 0.01

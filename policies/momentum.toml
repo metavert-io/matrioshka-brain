@@ -1,0 +1,49 @@
+# Demo policy (paper): momentum on hot PumpSwap pools.
+#
+# Enter when the price has risen over 5 minutes with buyers dominating the
+# pool's own vault flow, the pool is deep enough to exit, and the token's
+# mint and freeze authorities are revoked. Exit on take-profit, stop-loss or
+# after 20 minutes. Numbers tuned in the simulator (`mb sim`) on recorded data.
+#
+# Load:  mb policy load policies/momentum.toml
+# Sim:   mb sim --policy policies/momentum.toml --from <t> --to <t>
+
+name = "momentum"
+version = 1
+description = "Momentum on hot PumpSwap pools: 5-minute rise with buy-side vault flow"
+instruments = { tier = "hot" }
+entry = """
+ret_5m > 0.03
+and vault_buy_share_5m > 0.6
+and vault_swaps_pm_1m >= 3
+and quote_reserve_usd > 20000
+and impact_100_bps < 150
+and mint_authority == 0 and freeze_authority == 0
+"""
+# Decisions on the engine's own feed; a reading older than this is stale.
+latency_budget_ms = 1500
+
+[exit]
+take_profit_pct = 12.0
+stop_loss_pct = 6.0
+max_hold_s = 1200
+# Leave early if sellers take over the vault flow.
+rule = "vault_buy_share_5m < 0.35"
+
+[size]
+quote_per_trade = 0.5
+
+[limits]
+max_positions = 3
+max_notional_quote = 1.5
+max_entries_per_hour = 6
+max_slippage_bps = 300
+min_liquidity_quote = 40.0
+daily_loss_quote = 1.5
+
+[invalidations]
+# Pool price vs CoinGecko's: block entries past a 5% gap.
+max_ref_gap_pct = 5.0
+# The drained-pool check: quote reserves falling 30% within a minute.
+reserve_drop_pct = 30.0
+reserve_drop_window_s = 60

@@ -1,0 +1,45 @@
+{
+ "data": [
+  {
+   "id": "raydium",
+   "type": "dex",
+   "attributes": {
+    "name": "Raydium"
+   }
+  },
+  {
+   "id": "orca",
+   "type": "dex",
+   "attributes": {
+    "name": "Orca"
+   }
+  },
+  {
+   "id": "pumpswap",
+   "type": "dex",
+   "attributes": {
+    "name": "PumpSwap"
+   }
+  },
+  {
+   "id": "meteora-damm-v2",
+   "type": "dex",
+   "attributes": {
+    "name": "Meteora DAMM V2"
+   }
+  },
+  {
+   "id": "pump-fun",
+   "type": "dex",
+   "attributes": {
+    "name": "Pump.fun"
+   }
+  }
+ ],
+ "links": {
+  "first": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/dexes?page=1",
+  "prev": null,
+  "next": null,
+  "last": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/dexes?page=1"
+ }
+}

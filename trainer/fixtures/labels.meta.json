@@ -1,0 +1,24 @@
+{
+  "format": "mb-labels/1",
+  "feature_set": "core",
+  "registry_hash": "0cee3fdb875df8932abd0534ea8f20428e1e2bfbfce47e0aefc9021cdb18d71f",
+  "template": "momentum",
+  "template_policy_hash": "0d1405caa8f704d1bfea990481cc8575e662384ef671efeefc7b43c621ffc901",
+  "accounting_currency": "SOL",
+  "max_hold_us": 300000000,
+  "sample_interval_us": 10000000,
+  "from_us": 1765000000000000,
+  "to_us": 1765011990000000,
+  "rows": 3600,
+  "features": [
+    "ret_5m",
+    "rvol_5m",
+    "volume_usd_pm_5m",
+    "flow_imbalance_5m",
+    "quote_reserve_usd",
+    "top10_pct",
+    "vault_buy_share_5m",
+    "mkt_sol_ret_1h"
+  ],
+  "note": "synthetic fixture with a planted signal (trainer/src/mb_trainer/fixture.py)"
+}

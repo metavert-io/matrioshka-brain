@@ -1,0 +1,42 @@
+[package]
+name = "mb-twin"
+description = "Layer 2 of the Solana twin: a local Surfpool chain with mainnet's PumpSwap state, a fault-injecting RPC proxy, a recorded-market driver and a sandwich bot. Test-only; the engine never depends on it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mb-twin"
+path = "src/bin/mb-twin.rs"
+
+[dependencies]
+mb-contracts.workspace = true
+mb-engine.workspace = true
+mb-types.workspace = true
+mb-venue-check = { path = "../venue-check" }
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+blake3.workspace = true
+bs58.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+solana-account = "4.3"
+solana-address = { version = "2.7", features = ["curve25519", "decode"] }
+solana-hash = "4.6"
+solana-instruction = "3.5"
+solana-keypair = "3.1"
+solana-signature = "3.5"
+solana-signer = "3.0"
+solana-transaction = { version = "4.1", features = ["wincode"] }
+wincode = "0.6.3"
+
+[dev-dependencies]
+mb-fakes.workspace = true

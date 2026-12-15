@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "@fontsource-variable/urbanist";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
+@import "uplot/dist/uPlot.min.css";
+
+/* Page tokens: the taste skill's deal (palette white-link-blue, Urbanist + DM Mono, radius sharp).
+   Chart tokens: the dataviz reference palette, validated for both surfaces. */
+:root {
+  color-scheme: light;
+  --p-bg: #ffffff; --p-surface: #f4f4f4; --p-ink: #111111; --p-muted: #6b6b6b;
+  --p-accent: #1a4be0; --p-accent-ink: #ffffff;
+  --p-line: rgba(17, 17, 17, 0.10);
+  --font-text: "Urbanist Variable", "Urbanist", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --c-surface: #ffffff;
+  --c-text: #191919; --c-text-2: #666666;
+  --c-grid: #e7e7e7; --c-axis: #c2c2c2;
+  --c-s1: #257de0; --c-s2: #f47230; --c-s3: #00b894; --c-s4: #f2a600;
+  --c-s1-wash: rgba(37, 125, 224, 0.10);
+  --c-track: #cce3fd;
+  --st-good: #0aac23; --st-warning: #fbb315; --st-serious: #f18a59; --st-critical: #dc3c3d;
+  --st-good-text: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --p-bg: #111111; --p-surface: #1e1e1e; --p-ink: #ffffff; --p-muted: #9a9a9a;
+    --p-accent: #7c9cff; --p-accent-ink: #111111;
+    --p-line: rgba(255, 255, 255, 0.10);
+    --c-surface: #1e1e1e;
+    --c-text: #efefef; --c-text-2: #9c9c9c;
+    --c-grid: #303030; --c-axis: #474747;
+    --c-s1: #338ced; --c-s2: #e76624; --c-s3: #00a888; --c-s4: #d28e05;
+    --c-s1-wash: rgba(51, 140, 237, 0.14);
+    --c-track: #0e3d7e;
+    --st-good-text: #53c556;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--p-bg);
+  --color-surface: var(--p-surface);
+  --color-ink: var(--p-ink);
+  --color-muted: var(--p-muted);
+  --color-accent: var(--p-accent);
+  --color-line: var(--p-line);
+  --color-card: var(--c-surface);
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-mono);
+}
+
+html, body { background: var(--p-bg); color: var(--p-ink); }
+body { font-family: var(--font-text); -webkit-font-smoothing: antialiased; }
+.num, td, th, .font-mono { font-variant-numeric: tabular-nums; }
+a { color: var(--p-accent); text-underline-offset: 3px; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+
+/* uPlot: let our tokens drive the chrome. */
+.uplot { font-family: var(--font-mono); }
+.u-select { background: var(--c-s1-wash); }
+
+/* Sideways scrollers show a shadow on the side that has more to see (the
+   covers scroll with the content, the shadows stay put), so a phone reader
+   knows a table or the nav continues. --sx-bg: what the scroller sits on. */
+.scroll-x {
+  --sx-bg: var(--c-surface);
+  --sx-shade: color-mix(in srgb, var(--p-ink) 14%, transparent);
+  background:
+    linear-gradient(to right, var(--sx-bg) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--sx-bg) 40%, transparent) right / 28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--sx-shade), transparent) left / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--sx-shade), transparent) right / 10px 100% no-repeat scroll;
+  background-color: var(--sx-bg);
+}
+.scroll-x-page { --sx-bg: var(--p-bg); }

@@ -1,0 +1,242 @@
+{
+ "data": [
+  {
+   "id": "solana_4jMyuPXzdcK9y2h3RZVNYLvyqvE1RighzCsbwQYVt6NR",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.001982977822",
+    "base_token_price_native_currency": "0.0000318366506363923",
+    "quote_token_price_usd": "61.853744317221734244500829168749530823063371669",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": "0.00003183665064",
+    "quote_token_price_base_token": "31410.339341944",
+    "address": "4jMyuPXzdcK9y2h3RZVNYLvyqvE1RighzCsbwQYVt6NR",
+    "name": "PumpFrog / SOL",
+    "pool_created_at": "2026-12-07T02:11:40Z",
+    "token_price_usd": "0.001982977822",
+    "fdv_usd": "1976540.68427652",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "1.75",
+     "m15": "0.697",
+     "m30": "-1.54",
+     "h1": "-2.23",
+     "h6": "44.62",
+     "h24": "599.23"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 1086,
+      "sells": 664,
+      "buyers": 327,
+      "sellers": 169,
+      "unique_traders": 366
+     },
+     "m15": {
+      "buys": 3260,
+      "sells": 1974,
+      "buyers": 926,
+      "sellers": 496,
+      "unique_traders": 986
+     },
+     "m30": {
+      "buys": 6360,
+      "sells": 3920,
+      "buyers": 1423,
+      "sellers": 891,
+      "unique_traders": 1466
+     },
+     "h1": {
+      "buys": 12675,
+      "sells": 7622,
+      "buyers": 2477,
+      "sellers": 1481,
+      "unique_traders": 2587
+     },
+     "h6": {
+      "buys": 66349,
+      "sells": 53688,
+      "buyers": 5319,
+      "sellers": 4952,
+      "unique_traders": 5576
+     },
+     "h24": {
+      "buys": 125224,
+      "sells": 98227,
+      "buyers": 6803,
+      "sellers": 5354,
+      "unique_traders": 6824
+     }
+    },
+    "volume_usd": {
+     "m5": "4922.6871797024",
+     "m15": "13968.5404050606",
+     "m30": "31165.368541394",
+     "h1": "59094.0113064042",
+     "h6": "417567.711040348",
+     "h24": "1525472.68037677"
+    },
+    "reserve_in_usd": "97121.7826"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "pumpswap",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_D5mqNYqA3wjxpiX5qVExUdFM8N19MXjzwiWSVdbrsUs9",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.000006599007343",
+    "base_token_price_native_currency": null,
+    "quote_token_price_usd": "61.568738511798358880503920411131596954949660275",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": null,
+    "quote_token_price_base_token": null,
+    "address": "D5mqNYqA3wjxpiX5qVExUdFM8N19MXjzwiWSVdbrsUs9",
+    "name": "PumpFrog / SOL",
+    "pool_created_at": "2026-12-07T02:11:40Z",
+    "token_price_usd": "0.000006599007343",
+    "fdv_usd": "6577.5856616106",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "0",
+     "m15": "0",
+     "m30": "0",
+     "h1": "0",
+     "h6": "0",
+     "h24": "0"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     },
+     "m15": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     },
+     "m30": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     },
+     "h1": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     },
+     "h6": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     },
+     "h24": {
+      "buys": 1,
+      "sells": 0,
+      "buyers": 1,
+      "sellers": 0,
+      "unique_traders": 1
+     }
+    },
+    "volume_usd": {
+     "m5": "0.0",
+     "m15": "0.0",
+     "m30": "0.0",
+     "h1": "0.0",
+     "h6": "0.0",
+     "h24": "5233.672723882"
+    },
+    "reserve_in_usd": "0.0"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "pump-fun",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "id": "solana_ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
+   "type": "token",
+   "attributes": {
+    "address": "ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
+    "name": "PumpFrog",
+    "symbol": "PumpFrog",
+    "decimals": 6,
+    "image_url": "https://assets.geckoterminal.com/yojssgmenlh18evquxeenv1qs5kt",
+    "coingecko_coin_id": null
+   }
+  },
+  {
+   "id": "solana_So11111111111111111111111111111111111111112",
+   "type": "token",
+   "attributes": {
+    "address": "So11111111111111111111111111111111111111112",
+    "name": "Wrapped SOL",
+    "symbol": "SOL",
+    "decimals": 9,
+    "image_url": "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+    "coingecko_coin_id": "wrapped-solana"
+   }
+  },
+  {
+   "id": "pumpswap",
+   "type": "dex",
+   "attributes": {
+    "name": "PumpSwap"
+   }
+  },
+  {
+   "id": "pump-fun",
+   "type": "dex",
+   "attributes": {
+    "name": "Pump.fun"
+   }
+  }
+ ]
+}

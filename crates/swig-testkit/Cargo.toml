@@ -1,0 +1,21 @@
+[package]
+name = "mb-swig-testkit"
+description = "Tests only: a Swig mandate in LiteSVM, with the real Swig program beside PumpSwap and mb-venue-check's mainnet pools. A crate of its own (it was mb-swig's testkit feature) so mb-swig itself never depends on the engine through mb-venue-check: mb-live, which the engine links, uses mb-swig."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mb-swig = { path = "../swig" }
+mb-venue-check = { path = "../venue-check" }
+anyhow.workspace = true
+blake3.workspace = true
+serde_json.workspace = true
+litesvm = "0.18.3"
+solana-address = { version = "2.7", features = ["curve25519", "decode"] }
+solana-clock = "3.2"
+solana-instruction = "3.5"
+solana-keypair = "3.1"
+solana-signer = "3.0"
+solana-transaction = "4.1"

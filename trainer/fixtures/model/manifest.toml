@@ -1,0 +1,31 @@
+contract = 1
+name = "gbdt-net-positive"
+format = "gbdt"
+inputs = ["ret_5m", "rvol_5m", "volume_usd_pm_5m", "flow_imbalance_5m", "quote_reserve_usd", "top10_pct", "vault_buy_share_5m", "mkt_sol_ret_1h"]
+feature_set = "core"
+registry_hash = "0cee3fdb875df8932abd0534ea8f20428e1e2bfbfce47e0aefc9021cdb18d71f"
+output = "probability"
+
+[provenance]
+dataset_hash = "c95ab380db7bd2b5ef91b3d9d8623f5648c9a96aea62a5332dbae330e10058b1"
+trainer = "mb-trainer 0.1.0"
+objective = "binary: P(net_return > 0) after all costs"
+seed = "7"
+dataset_format = "mb-labels/1"
+rows = 3600
+train_rows = 2790
+folds = 4
+embargo_us = 300000000
+holdout_from_us = 1765009600000000
+threshold = 0.41
+template = "momentum"
+template_hash = "0d1405caa8f704d1bfea990481cc8575e662384ef671efeefc7b43c621ffc901"
+currency = "SOL"
+params = "{\"bagging_fraction\":1.0,\"bagging_freq\":0,\"boost_from_average\":true,\"boosting\":\"gbdt\",\"deterministic\":true,\"feature_fraction\":1.0,\"force_row_wise\":true,\"lambda_l2\":1.0,\"learning_rate\":0.05,\"linear_tree\":false,\"max_bin\":255,\"max_depth\":-1,\"metric\":\"None\",\"min_data_in_leaf\":40,\"min_sum_hessian_in_leaf\":0.001,\"num_boost_round\":100,\"num_leaves\":15,\"num_threads\":1,\"objective\":\"binary\",\"seed\":7,\"sigmoid\":1.0,\"use_missing\":true,\"verbosity\":-1,\"zero_as_missing\":false}"
+
+[provenance.libraries]
+"lightgbm" = "4.7.0"
+"mb-trainer" = "0.1.0"
+"numpy" = "2.5.5"
+"python" = "3.13.18"
+"scipy" = "1.18.1"

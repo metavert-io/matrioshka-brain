@@ -1,0 +1,23 @@
+[package]
+name = "mb-features"
+description = "Point-in-time features computed by the same code live, in replay and in datasets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mb-types.workspace = true
+mb-contracts.workspace = true
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "features"
+harness = false

@@ -1,0 +1,47 @@
+# Rule-search template (paper): the demo momentum policy with its numbers
+# open. Each number the search varies is a placeholder (a dollar sign and
+# the number's name in braces), anywhere in the file, comments included;
+# its range is in momentum.search.toml. The placeholder named id in the
+# policy's name gives each candidate a name of its own.
+#
+# Search: mb search --template policies/search/momentum.template.toml \
+#           --spec policies/search/momentum.search.toml \
+#           --from <t> --to <t> --seed 1 [--out <dir>] [--json]
+#
+# Candidates are new policies (momentum-<id>); momentum.toml never changes.
+
+name = "momentum-${id}"
+version = 1
+description = "Momentum on hot PumpSwap pools (rule-search candidate)"
+instruments = { tier = "hot" }
+entry = """
+ret_5m > ${ret_5m}
+and vault_buy_share_5m > ${buy_share}
+and vault_swaps_pm_1m >= 3
+and quote_reserve_usd > 20000
+and impact_100_bps < 150
+and mint_authority == 0 and freeze_authority == 0
+"""
+latency_budget_ms = 1500
+
+[exit]
+take_profit_pct = ${take_profit_pct}
+stop_loss_pct = ${stop_loss_pct}
+max_hold_s = ${max_hold_s}
+rule = "vault_buy_share_5m < ${exit_buy_share}"
+
+[size]
+quote_per_trade = 0.5
+
+[limits]
+max_positions = 3
+max_notional_quote = 1.5
+max_entries_per_hour = 6
+max_slippage_bps = 300
+min_liquidity_quote = 40.0
+daily_loss_quote = 1.5
+
+[invalidations]
+max_ref_gap_pct = 5.0
+reserve_drop_pct = 30.0
+reserve_drop_window_s = 60

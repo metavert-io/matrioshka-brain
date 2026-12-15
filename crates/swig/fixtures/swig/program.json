@@ -1,0 +1,13 @@
+{
+  "blake3": "5d54683ec39b84eb13c8cbdcd9fa1d0a70b5c511d7b49920dd82aacab6005135",
+  "deployed_slot": 478660419,
+  "executable_hash": "9c882628e3e5846a91015e4574aa3d2d833fa15423615281ce692a45338b0dba",
+  "expected_executable_hash": "067f0e9f206869a4df8a3bb8fd9a81cc6d32c33b1741acca657230d5439dd27f",
+  "fetched_unix": 1796664092,
+  "file": "swig.so",
+  "method": "getAccountInfo (base64, commitment confirmed), Helius mainnet",
+  "program": "swigypWHEksbC64pWKwah1WTeh9JXwx8H1rJHLdbQMB",
+  "programdata": "Bb6gN8CtkMXf7cfXKnWysmdBg5B8EZfP5kus5TsyH5Es",
+  "read_at_slot": 478669440,
+  "source": "anagrambuild/swig-wallet c64127837995818ef5d1e161bbc367391a1b5765 (release upgrade-11-c64127837995)"
+}

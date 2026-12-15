@@ -1,0 +1,27 @@
+[package]
+name = "mb-models"
+description = "Model inference for System 1: rule expressions, linear models and gradient-boosted trees, loaded from verified artifacts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3.workspace = true
+postcard.workspace = true
+serde.workspace = true
+# Exact float parsing: test-vector inputs must reach the model bit for bit
+# (a value one ulp off can fall on the other side of a tree threshold).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+# The trainer fixture test resolves input names against the real registry.
+mb-features.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "models"
+harness = false

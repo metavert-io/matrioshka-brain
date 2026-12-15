@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+mb-types = { path = "crates/types" }
+mb-contracts = { path = "crates/contracts" }
+mb-perceive = { path = "crates/perceive" }
+mb-store = { path = "crates/store" }
+mb-service = { path = "crates/service" }
+mb-features = { path = "crates/features" }
+mb-dataset = { path = "crates/dataset" }
+mb-engine = { path = "crates/engine", default-features = false }
+mb-journal = { path = "crates/journal" }
+mb-models = { path = "crates/models" }
+mb-fakes = { path = "crates/fakes" }
+mb-chain = { path = "crates/chain" }
+mb-live = { path = "crates/live" }
+mb-anchor = { path = "crates/anchor" }
+
+anyhow = "1"
+thiserror = "2"
+axum = { version = "0.8.9", features = ["ws"] }
+blake3 = "1"
+bs58 = "0.5"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+crc32fast = "1"
+criterion = "0.8"
+futures-util = "0.3"
+hdrhistogram = "7.6"
+postcard = { version = "1.1", features = ["use-std"] }
+rand = "0.9"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "gzip", "query", "http2"] }
+rtrb = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "chrono", "uuid", "json", "migrate", "derive", "macros"] }
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+toml = "0.9"
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+tower-http = { version = "0.7", features = ["cors", "fs", "set-header"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+zstd = "0.13"
+
+[profile.release]
+debug = 1
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+debug = 1

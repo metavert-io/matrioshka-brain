@@ -1,0 +1,60 @@
+[package]
+name = "mb-engine"
+description = "System 1: the fast, memory-resident engine (Phase 1: state and measurement)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mb-engine"
+path = "src/main.rs"
+# The process trades live through mb-live (Solana crates); the library
+# (the decision core, used by the brain, the CLI and the tests) does not.
+required-features = ["live"]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+mb-types.workspace = true
+mb-contracts.workspace = true
+mb-features.workspace = true
+mb-models.workspace = true
+mb-journal.workspace = true
+blake3.workspace = true
+bs58.workspace = true
+base64.workspace = true
+hdrhistogram.workspace = true
+rtrb.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tungstenite.workspace = true
+mb-live = { workspace = true, optional = true }
+
+[features]
+default = ["live"]
+live = ["dep:mb-live"]
+
+[dev-dependencies]
+criterion.workspace = true
+mb-fakes.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "apply"
+harness = false
+
+[[bench]]
+name = "decide"
+harness = false
+
+[[bench]]
+name = "route"
+harness = false
+
+[[bench]]
+name = "batch"
+harness = false
