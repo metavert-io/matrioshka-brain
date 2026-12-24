@@ -253,7 +253,7 @@ pub fn add_to_movement(
         .collect();
     let t = totals(m, &bigs);
     let pump_people = i(&v["pump"]["people"]);
-    let pump_pp = (pump_people > 0 && t.volume > 0.0).then(|| t.volume / pump_people as f64);
+    let pump_pp = (pump_people > 0 && t.volume > 0.0).then_some(t.volume / pump_people as f64);
     let (pump_people_prev, pump_grads_prev) = (
         i(&v["pump"]["people_prev"]) as i32,
         i(&v["pump"]["graduations_prev"]) as i32,
@@ -500,7 +500,7 @@ pub fn add_to_ranking(
     let bigs: Vec<&Tag> = tags.iter().filter(|t| t.kind == "big").collect();
     let t = totals(m, &bigs);
     let pump_people = i(&v["pump"]["participation"]);
-    let pump_pp = (pump_people > 0 && t.volume > 0.0).then(|| t.volume / pump_people as f64);
+    let pump_pp = (pump_people > 0 && t.volume > 0.0).then_some(t.volume / pump_people as f64);
     if by == By::Volume {
         let listed: HashSet<String> = v["narratives"]
             .as_array()

@@ -194,7 +194,7 @@ pub fn biggest_fall(c: &[Candle], size_s: i64) -> Fall {
     }
     let pct = |peak: f64, trough: f64| {
         (peak.is_finite() && trough.is_finite() && peak > 0.0)
-            .then(|| (trough / peak - 1.0) * 100.0)
+            .then_some((trough / peak - 1.0) * 100.0)
     };
     let mut best: Option<(f64, DateTime<Utc>)> = None;
     let mut keep = |f: Option<f64>, at: DateTime<Utc>| {

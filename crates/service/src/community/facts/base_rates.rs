@@ -152,7 +152,7 @@ impl Sample {
 
     fn kept(&self, l: &SampleLook) -> Option<f64> {
         let s = l.sol.filter(|v| v.is_finite() && *v >= 0.0)?;
-        (self.g.sol_start > 0.0).then(|| s / self.g.sol_start * 100.0)
+        (self.g.sol_start > 0.0).then_some(s / self.g.sol_start * 100.0)
     }
 
     /// The latest look it can be matched at by `as_of`.

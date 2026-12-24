@@ -32,7 +32,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.99.1 # the version the Dockerfile builds with
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
@@ -65,7 +65,7 @@ jobs:
       MB_SMOKE_PROFILE: debug
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.99.1 # the version the Dockerfile builds with
       - uses: Swatinem/rust-cache@v2
       - run: MB_SMOKE_DATABASE_URL="postgres://mb:$PGPASSWORD@127.0.0.1:5432/matrioshka_test" bash scripts/smoke.sh
 
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.99.1 # the version the Dockerfile builds with
       - uses: Swatinem/rust-cache@v2
       - run: python3 scripts/bench_compare.py --self-test
       - run: bash scripts/bench-gate.sh ${{ github.event.pull_request.base.sha }}

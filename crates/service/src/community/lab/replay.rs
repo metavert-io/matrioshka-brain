@@ -331,7 +331,7 @@ fn look_fact(c: &Coin, key: &str, f: &Value) -> Option<(f64, bool)> {
         "price_change_pct" => {
             let p = sol_of(f)? / base_of(f)?;
             let p0 = c.sol_start / c.base_start;
-            (p0 > 0.0).then(|| ((p / p0 - 1.0) * 100.0, false))
+            (p0 > 0.0).then_some(((p / p0 - 1.0) * 100.0, false))
         }
         "top1_pct" | "top10_pct" | "trades_h1" => num(key).map(|v| (v, false)),
         "trades" => num("trades").map(|v| (v, f["trades_more"] == true)),

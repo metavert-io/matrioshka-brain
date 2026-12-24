@@ -4,6 +4,8 @@ fixture (made by the brain from a synthetic tape with planted operators)."""
 
 import gzip
 import json
+import math
+import platform
 import shutil
 import tomllib
 from pathlib import Path
@@ -40,15 +42,33 @@ def test_the_fixture_is_the_brains_export(ex):
             assert bad not in f, f
 
 
+def close(a, b):
+    """The same JSON, its numbers equal to within a billionth."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(close, a, b))
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+    return a == b
+
+
 def test_the_fixture_trains_to_the_committed_artifact(tmp_path):
+    """Byte for byte on macOS, where the fixture was trained. Elsewhere the
+    logarithms in the calibration round differently in the last digits, so the
+    bytes differ and the model's answers must agree instead."""
     out = tmp_path / "run"
-    rc = cli.main([
-        "pairs", "--pairs", str(CSV), "--out", str(out), "--commit", "none",
-        "--expect-hash", str(FIX / "expected_hash.txt"),
-    ])
-    assert rc == 0
-    for f in (artifact.MANIFEST_FILE, artifact.MODEL_FILE, artifact.TEST_VECTORS_FILE):
-        assert (out / "model" / f).read_bytes() == (FIX / "model" / f).read_bytes()
+    args = ["pairs", "--pairs", str(CSV), "--out", str(out), "--commit", "none"]
+    exact = platform.system() == "Darwin"
+    if exact:
+        args += ["--expect-hash", str(FIX / "expected_hash.txt")]
+    assert cli.main(args) == 0
+    if exact:
+        for f in (artifact.MANIFEST_FILE, artifact.MODEL_FILE, artifact.TEST_VECTORS_FILE):
+            assert (out / "model" / f).read_bytes() == (FIX / "model" / f).read_bytes()
+    got, want = (json.loads((d / "model" / artifact.TEST_VECTORS_FILE).read_text()) for d in (out, FIX))
+    assert close(got, want)
+    assert (out / "model" / artifact.MODEL_FILE).stat().st_size == (FIX / "model" / artifact.MODEL_FILE).stat().st_size
 
 
 def test_same_export_and_seed_give_the_same_bytes(ex, first, tmp_path):

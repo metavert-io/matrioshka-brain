@@ -217,7 +217,7 @@ pass says it passed and the owner turns `community.wallets.model` on.
 mb wallets pairs --out /tmp/pairs          # the latest export (owner)
 cd trainer && make pairs PAIRS=/tmp/pairs/pairs.csv PAIRS_OUT=out/pairs
 mb wallets model install out/pairs/model   # the brain checks it, then evaluates it on its next pass
-cd trainer && make check-pairs-fixture     # the pairs fixture's artifact must match its hash
+cd trainer && make check-pairs-fixture     # on macOS: the pairs fixture's artifact must match its hash (Linux rounds its last digits differently; `make test` compares the answers)
 ```
 
 ### The pairs export: `mb-pairs/1`

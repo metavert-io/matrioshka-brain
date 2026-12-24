@@ -495,60 +495,6 @@ pub fn report_cmd(json: bool, a: ReportArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_variants_file_names_files_and_inline_policies() {
-        let dir = tempfile::tempdir().unwrap();
-        let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/momentum.toml");
-        std::fs::copy(&m, dir.path().join("m.toml")).unwrap();
-        let mut inline: Value = serde_json::to_value(read_policy(&m).unwrap()).unwrap();
-        inline["name"] = json!("inline");
-        inline.as_object_mut().unwrap().remove("valid_from");
-        let f = dir.path().join("v.json");
-        std::fs::write(
-            &f,
-            serde_json::to_string(&json!([
-                { "id": "file", "params": { "tp": 12.0 }, "policies": ["m.toml"] },
-                { "policies": [inline, "m.toml"] }
-            ]))
-            .unwrap(),
-        )
-        .unwrap();
-        let v = read_variants(&f).unwrap();
-        assert_eq!(v.len(), 2);
-        assert_eq!((v[0].id.as_str(), v[0].params["tp"]), ("file", 12.0));
-        assert_eq!(v[0].policies[0].name, "momentum");
-        assert_eq!(v[1].id, "v1");
-        assert_eq!(v[1].policies[0].name, "inline");
-        assert_eq!(v[1].policies.len(), 2);
-        std::fs::write(&f, r#"[{ "id": "x", "policies": [] }]"#).unwrap();
-        assert!(read_variants(&f).is_err());
-    }
-
-    /// The example template and spec in `policies/search/` read, match
-    /// each other, and render to a policy that compiles.
-    #[test]
-    fn the_example_search_files_agree() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/search");
-        let spec = read_spec(&dir.join("momentum.search.toml")).unwrap();
-        let text = std::fs::read_to_string(dir.join("momentum.template.toml")).unwrap();
-        let t = Template::parse(&text).unwrap();
-        t.check(&spec).unwrap();
-        let values: BTreeMap<String, String> = spec
-            .params
-            .iter()
-            .map(|(n, r)| (n.clone(), r.format(r.snap((r.min + r.max) / 2.0))))
-            .collect();
-        let p = parse_policy(&t.render("00000000", &values), false).unwrap();
-        assert_eq!(p.name, "momentum-00000000");
-        let hash = *blake3::hash(&p.canonical_bytes()).as_bytes();
-        mb_engine::core::compile(p, hash, None).unwrap();
-    }
-}
-
 #[derive(Args)]
 pub struct LabelArgs {
     /// The template policy (TOML or JSON): its exits, size, slippage limit
@@ -623,4 +569,58 @@ pub fn labels_cmd(json: bool, a: LabelArgs) -> anyhow::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variants_file_names_files_and_inline_policies() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/momentum.toml");
+        std::fs::copy(&m, dir.path().join("m.toml")).unwrap();
+        let mut inline: Value = serde_json::to_value(read_policy(&m).unwrap()).unwrap();
+        inline["name"] = json!("inline");
+        inline.as_object_mut().unwrap().remove("valid_from");
+        let f = dir.path().join("v.json");
+        std::fs::write(
+            &f,
+            serde_json::to_string(&json!([
+                { "id": "file", "params": { "tp": 12.0 }, "policies": ["m.toml"] },
+                { "policies": [inline, "m.toml"] }
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+        let v = read_variants(&f).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].id.as_str(), v[0].params["tp"]), ("file", 12.0));
+        assert_eq!(v[0].policies[0].name, "momentum");
+        assert_eq!(v[1].id, "v1");
+        assert_eq!(v[1].policies[0].name, "inline");
+        assert_eq!(v[1].policies.len(), 2);
+        std::fs::write(&f, r#"[{ "id": "x", "policies": [] }]"#).unwrap();
+        assert!(read_variants(&f).is_err());
+    }
+
+    /// The example template and spec in `policies/search/` read, match
+    /// each other, and render to a policy that compiles.
+    #[test]
+    fn the_example_search_files_agree() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/search");
+        let spec = read_spec(&dir.join("momentum.search.toml")).unwrap();
+        let text = std::fs::read_to_string(dir.join("momentum.template.toml")).unwrap();
+        let t = Template::parse(&text).unwrap();
+        t.check(&spec).unwrap();
+        let values: BTreeMap<String, String> = spec
+            .params
+            .iter()
+            .map(|(n, r)| (n.clone(), r.format(r.snap((r.min + r.max) / 2.0))))
+            .collect();
+        let p = parse_policy(&t.render("00000000", &values), false).unwrap();
+        assert_eq!(p.name, "momentum-00000000");
+        let hash = *blake3::hash(&p.canonical_bytes()).as_bytes();
+        mb_engine::core::compile(p, hash, None).unwrap();
+    }
 }

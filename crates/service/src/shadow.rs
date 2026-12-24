@@ -149,7 +149,7 @@ pub fn report(rows: &[ShadowRow], window_hours: i64) -> ShadowReport {
         }
     }
     r.simulated = r.ok + r.failed;
-    r.success_rate = (r.simulated > 0).then(|| r.ok as f64 / r.simulated as f64);
+    r.success_rate = (r.simulated > 0).then_some(r.ok as f64 / r.simulated as f64);
     r.out_diff_bps = Dist::of(out);
     r.abs_out_diff_bps = Dist::of(abs);
     r.fees_diff_bps = Dist::of(fees);

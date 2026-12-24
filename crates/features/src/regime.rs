@@ -53,7 +53,7 @@ pub fn pool_figures(
         }
     }
     PoolFigures {
-        rising_share_1h: (with_ret > 0).then(|| rising as f64 / with_ret as f64),
+        rising_share_1h: (with_ret > 0).then_some(rising as f64 / with_ret as f64),
         longtail_volume_usd_1h: (with_vol > 0).then_some(volume),
         pools,
     }

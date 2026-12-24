@@ -214,7 +214,7 @@ impl Coin {
     /// The share of its graduation SOL a look saw (percent).
     pub fn kept(&self, l: &LookRow) -> Option<f64> {
         let s = Self::sol_of(l)?;
-        (self.g.sol_start > 0.0).then(|| s / self.g.sol_start * 100.0)
+        (self.g.sol_start > 0.0).then_some(s / self.g.sol_start * 100.0)
     }
 
     /// The coin at the look `i` of [`STAGES`] as of `now`.
@@ -305,7 +305,7 @@ impl Coin {
 
     /// The pool's price (SOL per raw token; only ratios mean anything).
     fn price(sol: f64, base_raw: f64) -> Option<f64> {
-        (base_raw > 0.0).then(|| sol / base_raw)
+        (base_raw > 0.0).then_some(sol / base_raw)
     }
 
     /// The price change since graduation at a look (percent).
@@ -316,7 +316,7 @@ impl Coin {
             .or_else(|| l.facts["base_raw"].as_f64())?;
         let p = Self::price(Self::sol_of(l)?, base)?;
         let p0 = Self::price(self.g.sol_start, self.g.base_raw)?;
-        (p0 > 0.0).then(|| (p / p0 - 1.0) * 100.0)
+        (p0 > 0.0).then_some((p / p0 - 1.0) * 100.0)
     }
 
     /// The first look at which most of its supply sat in look-alike
