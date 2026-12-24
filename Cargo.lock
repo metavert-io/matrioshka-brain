@@ -3247,6 +3247,7 @@ dependencies = [
  "blake3",
  "bs58",
  "chrono",
+ "flate2",
  "futures-util",
  "hmac 0.12.1",
  "litesvm",

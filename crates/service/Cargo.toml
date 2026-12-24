@@ -60,3 +60,4 @@ sha1 = "0.10"
 mb-fakes.workspace = true
 tempfile.workspace = true
 litesvm = "0.18.3"
+flate2 = "1.1"

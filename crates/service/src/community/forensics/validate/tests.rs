@@ -518,12 +518,30 @@ fn the_trainers_pairs_fixture_is_this_export() {
         std::fs::write(dir.join("export_blake3.txt"), format!("{hash}\n")).unwrap();
         return;
     }
-    let pinned = std::fs::read_to_string(dir.join("export_blake3.txt")).unwrap();
-    assert_eq!(
-        pinned.trim(),
-        hash,
-        "the export changed: regenerate the trainer's pairs fixture (trainer/Makefile, pairs-fixture)"
-    );
+    // Byte for byte on macOS, where the fixture was written. Elsewhere the
+    // logarithms round differently in the last digits: every field must be
+    // the same, or the same number to within a billionth.
+    let words = "the export changed: regenerate the trainer's pairs fixture (trainer/Makefile, pairs-fixture)";
+    if cfg!(target_os = "macos") {
+        let pinned = std::fs::read_to_string(dir.join("export_blake3.txt")).unwrap();
+        assert_eq!(pinned.trim(), hash, "{words}");
+    }
+    let mut kept = String::new();
+    let gz = std::fs::File::open(dir.join("pairs.csv.gz")).unwrap();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(gz), &mut kept).unwrap();
+    assert_eq!(kept.lines().count(), csv.lines().count(), "{words}");
+    let same = |a: &str, b: &str| {
+        a == b
+            || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y))
+                if (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1e-3))
+    };
+    for (a, b) in kept.lines().zip(csv.lines()) {
+        assert_eq!(a.split(',').count(), b.split(',').count(), "{words}");
+        assert!(
+            a.split(',').zip(b.split(',')).all(|(a, b)| same(a, b)),
+            "{words}\n{a}\n{b}"
+        );
+    }
     let committed: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("pairs.meta.json")).unwrap())
             .unwrap();

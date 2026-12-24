@@ -40,7 +40,7 @@ jobs:
       - run: bash scripts/test_container_start.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: MB_TEST_DATABASE_URL="postgres://mb:$PGPASSWORD@127.0.0.1:5432/matrioshka_test" cargo test --workspace
+      - run: MB_TEST_DATABASE_URL="postgres://mb:$PGPASSWORD@127.0.0.1:5432/matrioshka_test" cargo test --workspace --no-fail-fast
       - if: always()
         run: df -h /
 
