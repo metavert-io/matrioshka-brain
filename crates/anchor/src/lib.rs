@@ -22,6 +22,7 @@
 //! | `model` | the artifact hash, 64 hex | [`canonical_json`] of `{hash, name, format, registry_hash}` |
 //! | `memo` | the memo id, decimal | [`canonical_json`] of the memo as accepted |
 //! | `proposal` | the proposal id, decimal | [`canonical_json`] of the proposal as decided |
+//! | `community` | `screen.<id>`, `take.<id>` or `verdict.<id>` (the community edition's flags) | [`canonical_json`] of the flag as recorded (`mb_store::community_receipts`) |
 //!
 //! ## Tree
 //! `node = SHA-256( 0x01 ‖ left ‖ right )`. Leaves are paired left to
@@ -71,15 +72,18 @@ pub enum Kind {
     Model,
     Memo,
     Proposal,
+    /// The community edition's flags (a graduate's check, a take).
+    Community,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 6] = [
         Kind::Journal,
         Kind::Policy,
         Kind::Model,
         Kind::Memo,
         Kind::Proposal,
+        Kind::Community,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -89,6 +93,7 @@ impl Kind {
             Kind::Model => "model",
             Kind::Memo => "memo",
             Kind::Proposal => "proposal",
+            Kind::Community => "community",
         }
     }
 
@@ -104,7 +109,8 @@ impl fmt::Display for Kind {
 }
 
 /// A record as a person names it: `1234` or `journal:1234` (a journal
-/// seq), `policy:<hash>`, `model:<hash>`, `memo:<id>`, `proposal:<id>`.
+/// seq), `policy:<hash>`, `model:<hash>`, `memo:<id>`, `proposal:<id>`,
+/// `community:screen.<id>`, `community:take.<id>` or `community:verdict.<id>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RecordRef {
     pub kind: Kind,
@@ -122,6 +128,8 @@ pub enum RefError {
     BadHash(Kind),
     #[error("{0} takes a whole number")]
     BadNumber(Kind),
+    #[error("community takes screen.<id>, take.<id> or verdict.<id>")]
+    BadFlag,
 }
 
 impl RecordRef {
@@ -155,6 +163,14 @@ impl RecordRef {
                     }
                 })?;
                 Ok(RecordRef::new(kind, n.to_string()))
+            }
+            Kind::Community => {
+                let (what, n) = r.split_once('.').ok_or(RefError::BadFlag)?;
+                let n: u64 = n.parse().map_err(|_| RefError::BadFlag)?;
+                if !matches!(what, "screen" | "take" | "verdict") {
+                    return Err(RefError::BadFlag);
+                }
+                Ok(RecordRef::new(kind, format!("{what}.{n}")))
             }
         }
     }

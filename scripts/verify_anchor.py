@@ -3,6 +3,8 @@
 
     verify_anchor.py <proof.json | record> [--brain URL] [--rpc URL]
                      [--anchor-key KEY] [--json]
+    verify_anchor.py --batch <id> [--brain URL] [--rpc URL]
+                     [--anchor-key KEY] [--json]
 
 <proof.json> is a file holding an `mb-proof/1` proof, or the brain's whole
 answer to `GET /api/proofs/<record>` (`mb-proof-view/1`); `-` reads stdin.
@@ -27,6 +29,16 @@ pin one you trust with --anchor-key: then a proof under another key fails
 not verified (`changed`), as with `mb verify`; one in a batch the owner
 gave up on is `failed`.
 
+--batch <id> checks a whole batch instead (Proof of Foresight, Phase 0):
+it downloads every leaf the brain publishes for it (`GET
+/api/anchors/<id>/leaves`, page by page), hashes each leaf's exact bytes
+(`leaf`) and folds its path to the root (`path`), rebuilds the root from
+all of them in order and requires the memo to name that root, the batch and
+the number of leaves downloaded (`memo`; a missing or repeated leaf is
+`format`), then checks the batch's transaction on Solana as above
+(`not_landed`, `tx_failed`, `signer`, `chain_memo`, `landing`). So the root
+on Solana is shown to commit to exactly these records, and nothing else.
+
 It prints each step, then one line: `verified` or `NOT verified: <reason>
 [<code>]`. The exit code is 0 only when verified (1 not verified, 2 the
 proof or transaction couldn't be read). Standard library only; tested by
@@ -48,8 +60,17 @@ import urllib.request
 DOMAIN = "mb-anchor/1"
 PROOF_FORMAT = "mb-proof/1"
 VIEW_FORMAT = "mb-proof-view/1"
+LEAVES_FORMAT = "mb-anchor-leaves/1"
+# Leaves asked for a page (the brain's most).
+LEAVES_PAGE = 1000
 MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
-KINDS = ("journal", "policy", "model", "memo", "proposal")
+# The newest transaction version getTransaction asks for. Mainnet carries
+# version-1 transactions (SIMD-0385); a node refuses one to a request asking
+# for less, so an anchor sent as version 1 could never be verified. Their
+# JSON reads like v0's (a transactionConfig in the message, no lookup
+# tables). Same as mb_types::MAX_TX_VERSION and web/src/proofs.ts's.
+MAX_TX_VERSION = 1
+KINDS = ("journal", "policy", "model", "memo", "proposal", "community")
 DEFAULT_BRAIN = "http://127.0.0.1:4361"
 PUBLIC_RPC = {
     "mainnet": "https://api.mainnet-beta.solana.com",
@@ -392,7 +413,7 @@ def fetch_tx(rpc, signature):
             "jsonrpc": "2.0",
             "id": 1,
             "method": "getTransaction",
-            "params": [signature, {"encoding": "json", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}],
+            "params": [signature, {"encoding": "json", "maxSupportedTransactionVersion": MAX_TX_VERSION, "commitment": "confirmed"}],
         },
     )
     if status != 200:
@@ -427,6 +448,12 @@ def parse_record(s):
         if len(r) != 64 or not re.fullmatch(r"[0-9a-f]{64}", r):
             raise ValueError(f"{k} takes a 64-character hex hash")
         return f"{k}:{r}"
+    if k == "community":
+        what, _, num = r.partition(".")
+        n = _rust_int(num, False, 0, U64_MAX) if what in ("screen", "take", "verdict") else None
+        if n is None:
+            raise ValueError("community takes screen.<id>, take.<id> or verdict.<id>")
+        return f"{k}:{what}.{n}"
     n = _rust_int(r, False, 0, U64_MAX)
     if n is None:
         if ":" in s:
@@ -447,6 +474,148 @@ def fetch_view(brain, record):
     if isinstance(v, dict) and isinstance(v.get("error"), str):
         raise Unreadable(f"the brain refused: {v['error']}")
     raise Unreadable(f"the brain at {_host(brain)} answered HTTP {status}, not a proof")
+
+
+# ---- a whole batch -------------------------------------------------------
+
+
+def fetch_leaves(brain, batch, page=LEAVES_PAGE, out=print):
+    """Every page of `GET /api/anchors/<batch>/leaves` → (the batch dict, the
+    leaves in order). Every page must be of the batch asked for, and agree
+    on what a batch can never change (id, root, count, memo, network); its
+    state, landing and anchor key may change while the pages download (it
+    is sent or lands meanwhile), so they are taken from the last page.
+    Raises Unreadable."""
+    base = brain.rstrip("/") + f"/api/anchors/{batch}/leaves"
+    meta, leaves, offset = None, [], 0
+    while offset is not None:
+        url = f"{base}?offset={offset}&limit={page}"
+        status, raw = _http(url)
+        try:
+            v = json.loads(raw)
+        except ValueError:
+            raise Unreadable(f"the brain at {_host(brain)} answered HTTP {status} without JSON")
+        if not isinstance(v, dict) or v.get("format") != LEAVES_FORMAT:
+            if isinstance(v, dict) and isinstance(v.get("error"), str):
+                raise Unreadable(f"the brain refused: {v['error']}")
+            raise Unreadable(f"the brain at {_host(brain)} answered HTTP {status}, not a batch's leaves")
+        b = v.get("batch")
+        if not isinstance(b, dict) or not isinstance(v.get("leaves"), list):
+            raise Unreadable("the brain's answer has no batch or no leaves")
+        # The batch asked for, never another the brain names instead.
+        if not _is_int(b.get("id"), I64_MIN, I64_MAX) or b["id"] != batch:
+            raise Unreadable(f"the brain answered with batch {b.get('id')!r}, not batch {batch}")
+        # Every page must describe the same batch: what a batch can never
+        # change. The rest (state, landing, anchor key) is the last page's.
+        same = {k: b.get(k) for k in ("id", "root", "count", "memo", "network")}
+        if meta is None:
+            first = same
+        elif same != first:
+            raise Unreadable("the batch changed between pages")
+        meta = b
+        leaves.extend(v["leaves"])
+        nxt = v.get("next_offset")
+        if nxt is not None and (not _is_int(nxt, 0, U64_MAX) or nxt <= offset):
+            raise Unreadable("the brain's next page doesn't move forward")
+        if nxt is not None and not v["leaves"]:
+            raise Unreadable("the brain promised another page but sent no leaves")
+        offset = nxt
+    out(f"downloaded  {len(leaves)} leaves of batch {batch} from {_host(brain)}")
+    return meta, leaves
+
+
+def check_leaves(meta, leaves):
+    """The offline half of a batch: each leaf's bytes hash to it and its path
+    leads to the batch's root, the leaves come in order 0..n-1 with none
+    missing or repeated, all of them rebuild the root, and the memo names
+    that root, the batch and the number of leaves. Every leaf must carry its
+    bytes. Raises Failed. Returns (root, {kind: count})."""
+    if not isinstance(meta.get("memo"), str) or not _is_int(meta.get("id"), I64_MIN, I64_MAX):
+        raise Failed("format")
+    hashes, kinds = [], {}
+    stated = unhex(meta.get("root") or "")
+    for i, l in enumerate(leaves):
+        if not isinstance(l, dict) or l.get("index") != i:
+            raise Failed("format")
+        if l.get("kind") not in KINDS or not isinstance(l.get("ref"), str) or not isinstance(l.get("leaf"), str):
+            raise Failed("format")
+        content = b64decode_strict(l.get("content")) if isinstance(l.get("content"), str) else None
+        if content is None:
+            raise Failed("content")
+        h = leaf(l["kind"], l["ref"], content)
+        if unhex(l["leaf"]) != h:
+            raise Failed("leaf")
+        steps = l.get("path")
+        if not isinstance(steps, list) or any(
+            not isinstance(s, dict) or s.get("side") not in ("left", "right") or not isinstance(s.get("hash"), str) for s in steps
+        ):
+            raise Failed("format")
+        if stated is None or fold(h, steps) != stated:
+            raise Failed("path")
+        hashes.append(h)
+        kinds[l["kind"]] = kinds.get(l["kind"], 0) + 1
+    r = root(hashes)
+    if r is None or r != stated or parse_memo(meta["memo"]) != (r, meta["id"], len(hashes)):
+        raise Failed("memo")
+    return r, kinds
+
+
+def verify_batch(meta, leaves, rpc=None, out=print, fetch=fetch_tx, pin=None, batch=None):
+    """Every check for a whole batch, printing each step. Returns (code or
+    None, message). With `batch`, the leaves must be that batch's: the memo
+    is checked against the number asked for, never only the one the brain
+    names."""
+    if batch is not None and (not _is_int(meta.get("id"), I64_MIN, I64_MAX) or meta["id"] != batch):
+        return "memo", f"the brain's batch is {meta.get('id')!r}, not batch {batch}: " + MESSAGES["memo"]
+    try:
+        r, kinds = check_leaves(meta, leaves)
+    except Failed as e:
+        return e.code, str(e)
+    out(f"leaves      {len(leaves)}: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) + " (each hashes to its leaf, each path leads to the root)")
+    out(f"root        {r.hex()}  (rebuilt from every leaf)")
+    out(f"batch       {meta['id']}, memo \"{meta['memo']}\"")
+    out("offline     passed: the memo names exactly these leaves")
+    key = meta.get("anchor_key")
+    if not isinstance(key, str):
+        return "format", MESSAGES["format"]
+    if pin:
+        if key != rust_trim(pin):
+            out(f"key         {key}, not the key you pinned ({rust_trim(pin)})")
+            return "signer", MESSAGES["signer"]
+        out(f"key         {key} (pinned)")
+    else:
+        out(f"key         {key} (as the brain gave it; pin a key you trust with --anchor-key KEY)")
+    landing = meta.get("landing")
+    if not isinstance(landing, dict) or not isinstance(landing.get("signature"), str):
+        return "not_landed", MESSAGES["not_landed"]
+    network = meta.get("network")
+    rpc = rpc or PUBLIC_RPC.get(network)
+    if not rpc:
+        raise Unreadable(f"no public RPC known for network {network!r}: pass --rpc")
+    out(f"tx          {landing['signature']} ({network})")
+    out(f"fetching    from {_host(rpc)}")
+    tx = fetch(rpc, landing["signature"])
+    if tx is None:
+        raise Unreadable(f"the transaction {landing['signature']} was not found on {network} through {_host(rpc)}")
+    bt = tx.get("block_time")
+    when = f", {utc(bt)}" if _is_int(bt, I64_MIN, I64_MAX) else ""
+    out(f"on chain    slot {tx.get('slot')}{when}, {'succeeded' if tx['succeeded'] else 'FAILED'}, signed by {', '.join(tx['signers']) or 'nobody'}")
+    for m in tx["memos"]:
+        out(f"  memo      \"{m}\"")
+    if not tx["succeeded"]:
+        return "tx_failed", MESSAGES["tx_failed"]
+    if key not in tx["signers"]:
+        return "signer", MESSAGES["signer"]
+    want = rust_trim(memo_text(r, meta["id"], len(leaves)))
+    if not any(rust_trim(m) == want for m in tx["memos"]):
+        return "chain_memo", MESSAGES["chain_memo"]
+    slot = tx.get("slot")
+    if not _is_int(slot, 0, U64_MAX) or slot != landing.get("slot"):
+        return "landing", MESSAGES["landing"]
+    a, b = landing.get("block_time"), tx.get("block_time")
+    if a is not None and b is not None and a != b:
+        return "landing", MESSAGES["landing"]
+    return None, "verified"
 
 
 # ---- the run ---------------------------------------------------------------
@@ -537,8 +706,9 @@ def load_proof(arg, brain, out):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Check a Matrioshka record against its anchor on Solana.")
-    ap.add_argument("proof", help="a proof JSON file (or - for stdin), or a record: 1234, policy:<hash>, model:<hash>, memo:<id>, proposal:<id>")
+    ap = argparse.ArgumentParser(description="Check a Matrioshka record (or a whole batch) against its anchor on Solana.")
+    ap.add_argument("proof", nargs="?", help="a proof JSON file (or - for stdin), or a record: 1234, policy:<hash>, model:<hash>, memo:<id>, proposal:<id>, community:verdict.<id>")
+    ap.add_argument("--batch", type=int, help="check a whole batch instead: download every leaf from the brain, rebuild the root, check it against the memo on Solana")
     ap.add_argument("--brain", default=DEFAULT_BRAIN, help=f"where to fetch a record's proof (default {DEFAULT_BRAIN})")
     ap.add_argument("--rpc", help="a Solana RPC URL (default: the public RPC of the proof's network; localnet http://127.0.0.1:8899)")
     ap.add_argument("--anchor-key", help="the anchor key you trust (base58): a proof under another key fails")
@@ -555,6 +725,17 @@ def main(argv=None):
             print("verified" if verified else f"NOT verified: {reason}" + (f" [{code}]" if code else ""))
         return rc
 
+    if (a.batch is None) == (a.proof is None):
+        ap.error("name a proof or record, or --batch <id> (one of them)")
+    if a.batch is not None:
+        try:
+            meta, leaves = fetch_leaves(a.brain, a.batch, out=out)
+            code, reason = verify_batch(meta, leaves, a.rpc, out, pin=a.anchor_key, batch=a.batch)
+        except Unreadable as e:
+            return finish("unreadable", str(e), rc=2)
+        if code is None:
+            return finish(None, reason, verified=True, rc=0)
+        return finish(code, reason)
     try:
         proof, view = load_proof(a.proof, a.brain, out)
         state = (view or {}).get("state")

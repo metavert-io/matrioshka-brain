@@ -202,10 +202,12 @@ impl crate::universe::Ctx {
         }
         // Pools the refresh didn't return but that matter: the current hot
         // set (so it can defend its place) and every policy pool.
+        let graduates = mb_service::community::attention_extras(pg).await?;
         let extra: Vec<String> = old_hot
             .iter()
             .chain(policy_pools.iter())
             .chain(claimed.iter())
+            .chain(graduates.iter())
             .filter(|a| !cands.contains_key(*a))
             .cloned()
             .collect();
@@ -233,8 +235,17 @@ impl crate::universe::Ctx {
             c.hot_now = old_hot.contains(&c.address);
         }
         let mut list: Vec<Cand> = cands.into_values().collect();
+        // The community edition never lets its own token's pools in.
+        let kept_out = mb_service::community::kept_out_pools(pg).await?;
+        list.retain(|c| !kept_out.contains(&c.address));
         list.sort_by(|a, b| a.address.cmp(&b.address));
-        let picks = allocate(&list, self.cfg.hot, self.cfg.hot_min_reserve_usd);
+        let picks = mb_service::community::boosted(
+            &graduates,
+            allocate(&list, usize::MAX, self.cfg.hot_min_reserve_usd),
+            list.iter().filter(|c| c.policy).count(),
+            self.cfg.hot,
+            |p: &mut Pick| (p.address.as_str(), &mut p.score, &mut p.reason),
+        );
         let scores: HashMap<String, f64> =
             list.iter().map(|c| (c.address.clone(), score(c))).collect();
         let ch = changes(&old_hot, &picks, &scores);
@@ -461,6 +472,16 @@ mod db_tests {
             1,
             "the registry follows"
         );
+        // The status counts follow the registry, not only a discovery run.
+        {
+            let (hot, warm) = (e.ctx.reg.tier("hot").len(), e.ctx.reg.tier("warm").len());
+            let s = e.ctx.status.read().unwrap();
+            assert!(hot >= 1);
+            assert_eq!(
+                (s.universe.hot, s.universe.warm, s.universe.tracked),
+                (hot, warm, hot + warm)
+            );
+        }
 
         sqlx::query(
             "UPDATE policies SET body = jsonb_set(body, '{expires_at}', '1') WHERE name = $1",

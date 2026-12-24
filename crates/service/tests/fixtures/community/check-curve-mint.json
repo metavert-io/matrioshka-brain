@@ -1,0 +1,50 @@
+{
+ "what": "getAccountInfo (jsonParsed) of 8MeA29diN798jN8iL6V34kV4wCkB7hacAm2cLfxFpump, a coin still on pump.fun's bonding curve (2026-12-19)",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.1",
+   "slot": 483215496
+  },
+  "value": {
+   "data": {
+    "parsed": {
+     "info": {
+      "decimals": 6,
+      "extensions": [
+       {
+        "extension": "metadataPointer",
+        "state": {
+         "authority": null,
+         "metadataAddress": "8MeA29diN798jN8iL6V34kV4wCkB7hacAm2cLfxFpump"
+        }
+       },
+       {
+        "extension": "tokenMetadata",
+        "state": {
+         "additionalMetadata": [],
+         "mint": "8MeA29diN798jN8iL6V34kV4wCkB7hacAm2cLfxFpump",
+         "name": "Meow",
+         "symbol": "MEOW",
+         "updateAuthority": null,
+         "uri": "https://j7m.io/metadata/eff78615cde94c67.json"
+        }
+       }
+      ],
+      "freezeAuthority": null,
+      "isInitialized": true,
+      "mintAuthority": null,
+      "supply": "1000000000000000"
+     },
+     "type": "mint"
+    },
+    "program": "spl-token-2022",
+    "space": 371
+   },
+   "executable": false,
+   "lamports": 1284925,
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "rentEpoch": 18446744073709551615,
+   "space": 371
+  }
+ }
+}

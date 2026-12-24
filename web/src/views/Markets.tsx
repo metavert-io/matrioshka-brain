@@ -4,6 +4,7 @@ import { usePoll } from '../hooks'
 import { Attribution, Notice, PageHeader } from '../components/ui'
 import { cantLoad } from '../states'
 import { int, pct, price, usd } from '../format'
+import { httpsImage } from '../community/links'
 
 const SOURCE_LABEL: Record<string, string> = {
   top_volume: 'Top volume',
@@ -39,8 +40,9 @@ function sortValue(p: UniversePool, k: SortKey): number {
 }
 
 export function TokenIcon({ url, label, size = 'h-6 w-6' }: { url: string | null; label: string; size?: string }) {
-  return url ? (
-    <img src={url} alt="" className={`${size} shrink-0 rounded-full bg-surface object-cover`} loading="lazy" />
+  const src = httpsImage(url)
+  return src ? (
+    <img src={src} alt="" className={`${size} shrink-0 rounded-full bg-surface object-cover`} loading="lazy" referrerPolicy="no-referrer" />
   ) : (
     <span aria-hidden className={`${size} flex shrink-0 items-center justify-center rounded-full bg-surface text-xs text-muted`}>
       {label.slice(0, 2)}

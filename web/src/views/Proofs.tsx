@@ -14,6 +14,7 @@ import {
   explorerUrl,
   fetchTx,
   hostOf,
+  leavesUrl,
   parseRecord,
   recordName,
   type AnchorBatch,
@@ -27,6 +28,9 @@ import {
   type Proof,
   type ProofView,
 } from '../proofs'
+import { rpcAllowed } from '../community/rpcPolicy'
+import { PROOFS_NOTE, RelayAsks, isRelay, relayFetch, relayWords, useRelayFor, verifiedLabel } from '../community/proofsVerify'
+import { RpcNotAllowed } from '../community/RpcNotAllowed'
 
 function Card({ title, note, children, sources, aside }: { title: string; note?: ReactNode; children: ReactNode; sources?: Source[]; aside?: ReactNode }) {
   return (
@@ -90,12 +94,17 @@ export function Proofs({ record }: { record?: string }) {
     <>
       <PageHeader
         title="Proofs"
-        note="Every decision the engine journals, every policy version, model, memo and proposal is committed on Solana in batches, so none of them can be changed or back-dated afterwards. Look up a record to check it yourself: the check runs in your browser, against Solana's public network, without trusting this brain."
+        note={PROOFS_NOTE}
       />
       <Lookup key={`lookup:${record ?? ''}`} initial={parsed && 'record' in parsed ? parsed.record : (record ?? '')} />
       {parsed && 'error' in parsed && <Notice state="error">{parsed.error}</Notice>}
       {parsed && 'record' in parsed && (
-        <RecordProof key={`proof:${parsed.record}`} record={parsed.record} published={anchors.data ? { key: anchors.data.anchor_key } : null} />
+        <RecordProof
+          key={`proof:${parsed.record}`}
+          record={parsed.record}
+          published={anchors.data ? { key: anchors.data.anchor_key } : null}
+          off={anchors.data?.state.state === 'off'}
+        />
       )}
       <AnchorsCard data={anchors.data} error={anchors.error} />
     </>
@@ -115,7 +124,7 @@ function Lookup({ initial }: { initial: string }) {
   return (
     <Card
       title="Check a record"
-      note="A journal record's number (as in the Execution view), or policy:<hash>, model:<hash>, memo:<id> or proposal:<id>."
+      note="A journal record's number (as in the Execution view), or policy:<hash>, model:<hash>, memo:<id>, proposal:<id>, or one of the brain's flags on a graduate: community:screen.<id> (its check) or community:take.<id>."
       sources={['coingecko', 'brain']}
     >
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2" role="search" aria-label="Look up a record's proof">
@@ -146,7 +155,7 @@ function Lookup({ initial }: { initial: string }) {
 /** The anchor key `/api/anchors` publishes (null: that answer didn't come). */
 type Published = { key: string | null } | null
 
-function RecordProof({ record, published }: { record: string; published: Published }) {
+function RecordProof({ record, published, off = false }: { record: string; published: Published; off?: boolean }) {
   // A batch given up is final: no need to keep asking.
   const v = usePoll(() => proofsApi.proof(record), 30_000, [record], (d) => d.state === 'failed')
   const name = recordName(record)
@@ -159,7 +168,9 @@ function RecordProof({ record, published }: { record: string; published: Publish
         <Notice state="empty">
           {view.state === 'not_found'
             ? `The brain has no ${name}. Check the number or hash and try again.`
-            : `Not in a batch yet: the brain commits new records to Solana every few minutes. This page checks again by itself.`}
+            : off
+              ? 'Not yet sealed on Solana: anchoring is off on this site for now. The brain keeps the record as it was written; once anchoring is on, it goes into the next batch.'
+              : `Not in a batch yet: the brain commits new records to Solana every few minutes. This page checks again by itself.`}
           {view.detail && <span className="block pt-1">{view.detail}</span>}
         </Notice>
       </Card>
@@ -338,18 +349,21 @@ function Verify({
     }
   }, [proof])
   const landed = proof.landing ?? null
-  const defaultRpc = PUBLIC_RPC[proof.network]
+  const relay = useRelayFor(proof.network)
+  const defaultRpc = relay ?? PUBLIC_RPC[proof.network]
   const url = rpc.trim() || defaultRpc
+  // The community edition's CSP lets the browser ask only some RPCs: another is never tried.
+  const blocked = !!url && !rpcAllowed(url, location.origin)
   const verify = async () => {
-    if (!landed || !url) return
+    if (!landed || !url || blocked) return
     setChain('fetching')
     try {
-      const tx = await fetchTx(url, landed.signature)
-      if (!tx) return setChain(new Error(`${hostOf(url)} doesn't know this transaction (yet). Try again in a minute, or another RPC.`))
+      const tx = await fetchTx(url, landed.signature, isRelay(url) ? relayFetch : fetch)
+      if (!tx) return setChain(new Error(relayWords(`${hostOf(url)} doesn't know this transaction (yet). Try again in a minute, or another RPC.`, url)))
       onTx(tx)
       setChain(await checkChain(proof, tx))
     } catch (e) {
-      setChain(e instanceof Error ? e : new Error(String(e)))
+      setChain(new Error(relayWords(e instanceof Error ? e.message : String(e), url)))
     }
   }
   const rows = checklist(offline, chain)
@@ -372,7 +386,7 @@ function Verify({
       </ol>
       {verdict === 'verified' && (
         <p data-verify="verified" className="text-sm font-medium">
-          <Badge health="good" label={`Verified on Solana: this record was committed in batch ${proof.batch}, and the record shown here is exactly what was committed.`} />
+          <Badge health="good" label={verifiedLabel(proof.batch, isRelay(url))} />
         </p>
       )}
       {verdict === 'not_verified' && failure && !failure.ok && (
@@ -403,15 +417,16 @@ function Verify({
       {offline?.ok && landed && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className={`${btn} border-transparent bg-ink text-bg`} onClick={() => void verify()} disabled={chain === 'fetching' || !url}>
+            <button type="button" className={`${btn} border-transparent bg-ink text-bg`} onClick={() => void verify()} disabled={chain === 'fetching' || !url || blocked}>
               {chain === 'fetching' ? 'Checking…' : chain ? 'Check again' : 'Verify on Solana'}
             </button>
-            {url && (
-              <span className="text-xs text-muted">
+            {url && !blocked && (
+              isRelay(url) ? <RelayAsks signature={landed.signature} network={proof.network} /> : <span className="text-xs text-muted">
                 Asks {hostOf(url)} for transaction {short(landed.signature)}, straight from your browser.
               </span>
             )}
           </div>
+          {blocked && <RpcNotAllowed />}
           <details className="text-sm">
             <summary className="min-h-8 cursor-pointer text-muted">Use another Solana RPC</summary>
             <label className="mt-1 flex flex-col gap-1">
@@ -439,7 +454,7 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
   return (
     <Card
       title="Recent batches"
-      note="Each batch is one small Solana transaction whose note carries the root of every record in it. Anyone can read it on Solana Explorer."
+      note="Each batch is one small Solana transaction whose note carries the root of every record in it. Anyone can read it on Solana Explorer, download every record in it with its path to the root, and rebuild the root (scripts/verify_anchor.py --batch <id>)."
       sources={['brain']}
     >
       {!data ? (
@@ -472,6 +487,11 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
                 ) : (
                   <span className="text-muted">None set up yet</span>
                 )}
+                {data.anchor_key && data.anchor_key_pinned && (
+                  <span className="block text-xs text-muted" data-k="anchor-key-pinned">
+                    Pinned in this site’s settings: anchoring refuses any other key. Keep your own copy and check proofs against it (scripts/verify_anchor.py --anchor-key).
+                  </span>
+                )}
                 {balance != null && <span className="block text-xs text-muted">{(balance / 1e9).toFixed(4)} SOL left for fees</span>}
               </dd>
             </div>
@@ -487,7 +507,7 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
             </Notice>
           ) : (
             <div className="scroll-x overflow-x-auto">
-              <table className="w-full min-w-[44rem] text-sm">
+              <table className="w-full min-w-[50rem] text-sm">
                 <thead className="text-left text-xs text-muted">
                   <tr>
                     <th className="py-1.5 pr-3 font-medium">Time</th>
@@ -496,7 +516,8 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
                     <th className="py-1.5 pr-3 text-right font-medium">Records</th>
                     <th className="py-1.5 pr-3 font-medium">What</th>
                     <th className="py-1.5 pr-3 font-medium">State</th>
-                    <th className="py-1.5 font-medium">On Explorer</th>
+                    <th className="py-1.5 pr-3 font-medium">On Explorer</th>
+                    <th className="py-1.5 font-medium">Every record</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -515,7 +536,7 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
                         <td className="whitespace-nowrap py-1.5 pr-3 leading-8">
                           <Badge health={h} label={w} />
                         </td>
-                        <td className="whitespace-nowrap py-1.5">
+                        <td className="whitespace-nowrap py-1.5 pr-3">
                           {b.explorer ? (
                             <a href={b.explorer} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center text-xs">
                               View transaction
@@ -523,6 +544,11 @@ function AnchorsCard({ data, error }: { data: Anchors | null; error: string | nu
                           ) : (
                             <span className="text-xs leading-8 text-muted">not yet</span>
                           )}
+                        </td>
+                        <td className="whitespace-nowrap py-1.5">
+                          <a href={leavesUrl(b.id)} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center text-xs" data-k="leaves">
+                            Leaves (JSON)
+                          </a>
                         </td>
                       </tr>
                     )

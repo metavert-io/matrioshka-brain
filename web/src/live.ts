@@ -154,7 +154,7 @@ export function toLamports(sol: string | number): number | null {
 /** Explorer links name the cluster (devnet) or none (mainnet). */
 export function explorer(kind: 'address' | 'tx', id: string, network: Network['name']): string {
   const q = network === 'mainnet' ? '' : network === 'devnet' ? '?cluster=devnet' : '?cluster=custom'
-  return `https://explorer.solana.com/${kind}/${id}${q}`
+  return `https://explorer.solana.com/${kind}/${encodeURIComponent(id)}${q}`
 }
 
 /** A window in slots, in words: "day", "12 hours". */

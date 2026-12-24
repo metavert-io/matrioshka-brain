@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test src/*.test.ts",
+    "test": "node --test src/*.test.ts src/community/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,8 +16,13 @@
     "@solana/wallet-adapter-base": "^0.9.28",
     "@solana/wallet-adapter-react": "^0.15.40",
     "@solana/web3.js": "^1.99.0",
+    "@streamflow/staking": "13.5.0",
+    "@wallet-standard/app": "^1.1.1",
+    "bn.js": "5.2.5",
+    "buffer": "6.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "three": "^0.187.0",
     "uplot": "^1.6.32"
   },
   "devDependencies": {
@@ -25,10 +30,16 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "overrides": {
+    "@solana/web3.js": "$@solana/web3.js",
+    "@solana/wallet-adapter-base": "$@solana/wallet-adapter-base",
+    "bn.js": "$bn.js"
   }
 }

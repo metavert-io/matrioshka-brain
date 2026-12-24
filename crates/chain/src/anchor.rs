@@ -18,9 +18,17 @@ use crate::programs::{set_compute_unit_limit, set_compute_unit_price};
 /// The SPL Memo program (v2).
 pub const MEMO_PROGRAM_ID: Address = Address::from_str_const(mb_anchor::MEMO_PROGRAM);
 
-/// The compute-unit limit an anchor sets: a memo of about 100 bytes with no
-/// signer accounts uses a fraction of it.
-pub const ANCHOR_CU_LIMIT: u32 = 30_000;
+/// The compute-unit limit an anchor sets. The real Memo program (v2) costs
+/// about 370 units a byte: a 90-byte anchor memo used 33,388 units on both
+/// mainnet and devnet (simulated 2026-12-16), so 30,000 failed on chain with
+/// `ProgramFailedToComplete`. LiteSVM's bundled Memo program costs less, so
+/// its tests can't catch this; [`tests::limit_covers_the_longest_memo`]
+/// holds the limit to the measured cost instead.
+pub const ANCHOR_CU_LIMIT: u32 = 60_000;
+
+/// What the real Memo program (v2) cost per byte of memo, measured on
+/// mainnet and devnet (33,388 units for 90 bytes, 2026-12-16), rounded up.
+pub const MEMO_CU_PER_BYTE_MEASURED: u32 = 375;
 
 /// The anchor transaction for `memo`, unsigned: a v0 message without lookup
 /// tables, paid by `payer` (the anchor key, its only signer), with
@@ -137,6 +145,22 @@ pub fn parse_tx_memos(v: &Value) -> anyhow::Result<TxMemos> {
 mod tests {
     use super::*;
     use crate::programs::{COMPUTE_BUDGET_PROGRAM_ID, decode_compute_budget};
+
+    /// The limit covers the longest memo the anchor format can produce
+    /// (largest batch number and count) at the real Memo program's measured
+    /// cost, with a quarter to spare for runtime cost changes.
+    #[test]
+    fn limit_covers_the_longest_memo() {
+        let longest = mb_anchor::memo_text(&[0xff; 32], i64::MAX, u64::MAX);
+        let needed = longest.len() as u64 * u64::from(MEMO_CU_PER_BYTE_MEASURED);
+        assert!(
+            u64::from(ANCHOR_CU_LIMIT) * 4 >= needed * 5,
+            "{} bytes need about {needed} units; the limit {ANCHOR_CU_LIMIT} leaves under 25% spare",
+            longest.len()
+        );
+        // The measurement itself: 90 bytes cost 33,388 units on chain.
+        const { assert!(90 * MEMO_CU_PER_BYTE_MEASURED >= 33_388) };
+    }
 
     /// One signer that pays; the compute budget and the memo only; the
     /// memo's bytes exactly, with no accounts; a v0 message without lookup

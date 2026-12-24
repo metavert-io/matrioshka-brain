@@ -435,3 +435,34 @@ fn eval_is_deterministic() {
         assert_eq!(p.eval(&x).to_bits(), first);
     }
 }
+
+#[test]
+fn huge_inputs_are_refused_without_overflowing_the_stack() {
+    // A flat chain builds a tree as deep as it is long: refused with a
+    // normal error, never a stack overflow, however long it is.
+    for op in [" + ", " * ", " and ", " or ", " - ", " / "] {
+        let long = vec!["a"; 200_000].join(op);
+        let e = err(&long);
+        assert!(
+            e.message.contains("too long") || e.message.contains("too deep"),
+            "{op}: {e}"
+        );
+    }
+    // Within the operator limit but too deep once parsed.
+    let deep = vec!["1"; crate::expr::MAX_DEPTH + 2].join("+");
+    let e = err(&deep);
+    assert!(e.message.contains("too deep"), "{e}");
+    // Too many operators: stopped while parsing, at the first one too many.
+    let many = vec!["a"; crate::expr::MAX_OPERATORS + 2].join("+");
+    let e = err(&many);
+    assert!(e.message.contains("too long"), "{e}");
+    assert_eq!(e.pos, 2 * crate::expr::MAX_OPERATORS + 1);
+    // Too long to read at all.
+    let e = err(&"1".repeat(crate::expr::MAX_SOURCE + 1));
+    assert!(e.message.contains("too long"), "{e}");
+    // 100k nested parentheses: still the nesting error.
+    let parens = format!("{}a{}", "(".repeat(100_000), ")".repeat(100_000));
+    assert!(err(&parens).message.contains("nested"));
+    // Nothing realistic is near the limits.
+    assert_eq!(prog(&vec!["a"; 1000].join(" + ")).eval(&[1.0]), 1000.0);
+}

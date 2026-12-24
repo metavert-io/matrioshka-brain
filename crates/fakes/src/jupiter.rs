@@ -6,6 +6,10 @@
 //! `POST /swap/v1/swap-instructions` answers a quote with instructions of
 //! the real shape (setup, swap, cleanup, one lookup table) that name the
 //! user and [`alt_addresses`]; they are for building, not for running.
+//!
+//! `GET /price/v3?ids=…` answers the price API's shape (`{mint: {usdPrice,
+//! decimals, …}}`) for the ids it was asked that have a price: SOL at the
+//! set price, USDC at 1, and any a test set ([`FakeJupiter::set_token`]).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +34,9 @@ struct Shared {
     calls: Arc<Mutex<Vec<HashMap<String, String>>>>,
     swap_calls: Arc<Mutex<Vec<Value>>>,
     failing: Arc<std::sync::atomic::AtomicBool>,
+    /// Price API entries set by a test, by mint.
+    tokens: Arc<Mutex<HashMap<String, Value>>>,
+    price_calls: Arc<Mutex<Vec<HashMap<String, String>>>>,
 }
 
 pub struct FakeJupiter {
@@ -59,9 +66,12 @@ impl FakeJupiter {
             calls: Default::default(),
             swap_calls: Default::default(),
             failing: Default::default(),
+            tokens: Default::default(),
+            price_calls: Default::default(),
         };
         let router = Router::new()
             .route("/swap/v1/quote", get(quote))
+            .route("/price/v3", get(price))
             .route("/swap/v1/swap-instructions", post(swap_instructions))
             .with_state(sh.clone());
         let server = crate::serve_on(router, ip);
@@ -86,6 +96,22 @@ impl FakeJupiter {
     /// The query of every request, in order.
     pub fn calls(&self) -> Vec<HashMap<String, String>> {
         self.sh.calls.lock().unwrap().clone()
+    }
+
+    /// The price API's entry for `mint` from now on (`{usdPrice, decimals,
+    /// …}`; `Value::Null` removes it).
+    pub fn set_token(&self, mint: &str, entry: Value) {
+        let mut t = self.sh.tokens.lock().unwrap();
+        if entry.is_null() {
+            t.remove(mint);
+        } else {
+            t.insert(mint.to_string(), entry);
+        }
+    }
+
+    /// The query of every price request, in order.
+    pub fn price_calls(&self) -> Vec<HashMap<String, String>> {
+        self.sh.price_calls.lock().unwrap().clone()
     }
 
     /// The body of every swap-instructions request, in order.
@@ -162,6 +188,32 @@ async fn swap_instructions(
         "addressLookupTableAddresses": [alt()],
     }))
     .into_response()
+}
+
+async fn price(
+    State(sh): State<Shared>,
+    Query(q): Query<HashMap<String, String>>,
+) -> axum::response::Response {
+    sh.price_calls.lock().unwrap().push(q.clone());
+    if sh.failing.load(Ordering::Relaxed) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "fake failure").into_response();
+    }
+    let price = sh.price_micro.load(Ordering::Relaxed) as f64 / 1e6;
+    let set = sh.tokens.lock().unwrap().clone();
+    let mut out = serde_json::Map::new();
+    for id in q.get("ids").map(String::as_str).unwrap_or("").split(',') {
+        let entry = if let Some(e) = set.get(id) {
+            e.clone()
+        } else if id == WSOL {
+            json!({"usdPrice": price, "blockId": 348_004_023u64, "decimals": 9, "priceChange24h": 0.0})
+        } else if id == USDC_MINT {
+            json!({"usdPrice": 1.0, "blockId": 348_004_023u64, "decimals": 6, "priceChange24h": 0.0})
+        } else {
+            continue;
+        };
+        out.insert(id.to_string(), entry);
+    }
+    Json(Value::Object(out)).into_response()
 }
 
 async fn quote(

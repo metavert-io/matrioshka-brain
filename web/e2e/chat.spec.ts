@@ -7,6 +7,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { ChatEvent, Scope } from '../src/chat.ts'
 import * as fx from '../src/chatFixtures.ts'
+import { expectCurrent } from './mockApi.ts'
 
 const TOKEN = 'owner-token-for-the-e2e'
 
@@ -77,7 +78,8 @@ test('the owner token opens the chat; a refused token says so', async ({ page })
   const { errors } = await mock(page)
   await page.goto('/#/chat')
   await expect(page.getByRole('heading', { name: 'Chat', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Chat' })).toHaveAttribute('aria-current', 'page')
+  // No longer in the menu (Ask the Brain took its place), but the page still opens.
+  await expectCurrent(page, null)
   const form = page.getByRole('region', { name: 'Owner token' })
   await form.getByLabel('Owner token').fill('wrong')
   await form.getByRole('button', { name: 'Open the chat' }).click()

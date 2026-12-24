@@ -1,0 +1,22 @@
+[
+ {
+  "author": {
+   "id": 295623516,
+   "login": "example-two",
+   "type": "User"
+  },
+  "commit": {
+   "author": {
+    "date": "2026-11-28T07:38:36Z"
+   },
+   "committer": {
+    "date": "2026-11-28T07:38:36Z"
+   }
+  },
+  "committer": {
+   "id": 295623516,
+   "login": "example-two"
+  },
+  "sha": "da57cbb0a0bda560f114a6322e3a66f1efed238a"
+ }
+]

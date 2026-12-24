@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import uPlot from 'uplot'
+import { fillTooltip } from './chartTooltip'
 
 export type ChartSeries = {
   label: string
@@ -183,13 +184,16 @@ export function TimeChart({ x, series, format, height = 200, log, area, referenc
               tooltip.classList.add('hidden')
               return
             }
-            const rows = series
-              .map((s, i) => {
+            // As text, never HTML (TM-19): labels may come from data.
+            fillTooltip(
+              tooltip,
+              document,
+              fullFmt.format(new Date(u.data[0][idx] * 1000)),
+              series.map((s, i) => {
                 const v = u.data[i + 1][idx]
-                return `<div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><span style="background:${colours[i]}" class="inline-block h-2 w-2 rounded-full"></span><span>${s.label}</span></span><span class="num font-mono">${v == null ? '–' : format(v)}</span></div>`
-              })
-              .join('')
-            tooltip.innerHTML = `<div class="mb-1 text-muted">${fullFmt.format(new Date(u.data[0][idx] * 1000))}</div>${rows}`
+                return { label: s.label, colour: colours[i], value: v == null ? '–' : format(v) }
+              }),
+            )
             tooltip.classList.remove('hidden')
             const w = tooltip.offsetWidth
             const left = u.cursor.left + 14 + w > u.over.clientWidth ? u.cursor.left - w - 14 : u.cursor.left + 14

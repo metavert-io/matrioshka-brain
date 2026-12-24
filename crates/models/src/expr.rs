@@ -43,6 +43,9 @@
 //! end of the input slice reads as NaN (missing) instead of panicking.
 //! Sub-expressions made only of constants are folded at compile time with the
 //! same functions the interpreter uses, so folding cannot change a result.
+//! A source longer than [`MAX_SOURCE`] bytes, with more than
+//! [`MAX_OPERATORS`] operators or a tree deeper than [`MAX_DEPTH`] is refused
+//! with a compile error before anything recursive runs over it.
 
 use std::fmt;
 
@@ -51,6 +54,14 @@ pub const MAX_STACK: usize = 32;
 /// Deepest nesting of parentheses, `not`, unary minus and calls the parser
 /// accepts (keeps the recursive parser far from overflowing the thread stack).
 pub const MAX_NESTING: usize = 128;
+/// Longest source the compiler reads, in bytes.
+pub const MAX_SOURCE: usize = 256 * 1024;
+/// Most operators (and two-argument calls) one expression may have: a chain
+/// like `a + a + …` builds a tree as deep as it is long, so this keeps any
+/// tree small enough to build and drop safely.
+pub const MAX_OPERATORS: usize = 2048;
+/// Deepest expression tree accepted (folding and emitting recurse this deep).
+pub const MAX_DEPTH: usize = 1024;
 
 /// A compile error with the byte offset in the source where it was found.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -397,11 +408,18 @@ fn compile_inner(
     width: Option<usize>,
     resolve: &dyn Fn(&str) -> Option<usize>,
 ) -> Result<Program, CompileError> {
+    if src.len() > MAX_SOURCE {
+        return Err(CompileError::new(
+            MAX_SOURCE,
+            format!("expression too long (more than {MAX_SOURCE} bytes)"),
+        ));
+    }
     let toks = lex(src)?;
     let mut p = Parser {
         toks: &toks,
         i: 0,
         nesting: 0,
+        operators: 0,
         resolve,
         width,
         names: Vec::new(),
@@ -416,6 +434,12 @@ fn compile_inner(
                 "unexpected {} after a complete expression",
                 t.kind.describe()
             ),
+        ));
+    }
+    if let Some(pos) = too_deep(&ast) {
+        return Err(CompileError::new(
+            pos,
+            format!("expression too deep (more than {MAX_DEPTH} operations inside each other)"),
         ));
     }
     let ast = fold(ast);
@@ -634,6 +658,7 @@ struct Parser<'t, 'a, 'r> {
     toks: &'t [Token<'a>],
     i: usize,
     nesting: usize,
+    operators: usize,
     resolve: &'r dyn Fn(&str) -> Option<usize>,
     width: Option<usize>,
     names: Vec<String>,
@@ -664,6 +689,18 @@ impl<'a> Parser<'_, 'a, '_> {
         Ok(())
     }
 
+    /// Counts one more operator at `pos`; past [`MAX_OPERATORS`] an error.
+    fn operator(&mut self, pos: usize) -> Result<(), CompileError> {
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return Err(CompileError::new(
+                pos,
+                format!("expression too long (more than {MAX_OPERATORS} operators)"),
+            ));
+        }
+        Ok(())
+    }
+
     fn expr(&mut self) -> Result<Node, CompileError> {
         self.or()
     }
@@ -672,6 +709,7 @@ impl<'a> Parser<'_, 'a, '_> {
         let mut l = self.and()?;
         while self.peek().kind == Tok::Or {
             let pos = self.bump().pos;
+            self.operator(pos)?;
             let r = self.and()?;
             l = Node::Bin(BinOp::Or, Box::new(l), Box::new(r), pos);
         }
@@ -682,6 +720,7 @@ impl<'a> Parser<'_, 'a, '_> {
         let mut l = self.not()?;
         while self.peek().kind == Tok::And {
             let pos = self.bump().pos;
+            self.operator(pos)?;
             let r = self.not()?;
             l = Node::Bin(BinOp::And, Box::new(l), Box::new(r), pos);
         }
@@ -717,6 +756,7 @@ impl<'a> Parser<'_, 'a, '_> {
             return Ok(l);
         };
         let pos = self.bump().pos;
+        self.operator(pos)?;
         let r = self.add()?;
         if Self::cmp_op(&self.peek().kind).is_some() {
             return Err(CompileError::new(
@@ -736,6 +776,7 @@ impl<'a> Parser<'_, 'a, '_> {
                 _ => return Ok(l),
             };
             let pos = self.bump().pos;
+            self.operator(pos)?;
             let r = self.mul()?;
             l = Node::Bin(op, Box::new(l), Box::new(r), pos);
         }
@@ -750,6 +791,7 @@ impl<'a> Parser<'_, 'a, '_> {
                 _ => return Ok(l),
             };
             let pos = self.bump().pos;
+            self.operator(pos)?;
             let r = self.unary()?;
             l = Node::Bin(op, Box::new(l), Box::new(r), pos);
         }
@@ -811,6 +853,9 @@ impl<'a> Parser<'_, 'a, '_> {
             }
         };
         self.enter(pos)?;
+        if arity == 2 {
+            self.operator(pos)?;
+        }
         self.bump(); // '('
         let mut args = Vec::with_capacity(2);
         if self.peek().kind != Tok::RParen {
@@ -888,6 +933,26 @@ fn fold(n: Node) -> Node {
         },
         n => n,
     }
+}
+
+/// Where the tree first goes deeper than [`MAX_DEPTH`], if it does
+/// (walked without recursion, so any tree can be measured).
+fn too_deep(root: &Node) -> Option<usize> {
+    let mut todo = vec![(root, 1usize)];
+    while let Some((n, d)) = todo.pop() {
+        if d > MAX_DEPTH {
+            return Some(node_pos(n));
+        }
+        match n {
+            Node::Num(..) | Node::Var { .. } => {}
+            Node::Un(_, a) => todo.push((a, d + 1)),
+            Node::Bin(_, l, r, _) => {
+                todo.push((l, d + 1));
+                todo.push((r, d + 1));
+            }
+        }
+    }
+    None
 }
 
 fn node_pos(n: &Node) -> usize {

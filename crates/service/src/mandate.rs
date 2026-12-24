@@ -138,10 +138,19 @@ pub struct MandateConfig {
 const READ_WAIT: Duration = Duration::from_secs(25);
 const READ_PAUSE_MAX: Duration = Duration::from_secs(4);
 
+/// How long `GET /api/mandate`'s answer is reused (it reads the chain and
+/// the signer; any owner action forgets it at once).
+pub const VIEW_TTL: Duration = Duration::from_secs(10);
+
 pub struct Mandates {
     cfg: MandateConfig,
     /// One owner action at a time (the state file).
     lock: tokio::sync::Mutex<()>,
+    /// The public view's last answer, and one read of it at a time.
+    view_cache: std::sync::Mutex<Option<(Instant, Value)>>,
+    view_gate: tokio::sync::Mutex<()>,
+    /// Bumped by every forget: a read that a forget overtook isn't kept.
+    view_gen: std::sync::atomic::AtomicU64,
     /// The owner's exit reserve (`signer.exit_reserve_sol`), lamports: put
     /// in every mandate the brain writes for the signer.
     exit_reserve: std::sync::atomic::AtomicU64,
@@ -305,8 +314,49 @@ impl Mandates {
         Self {
             cfg,
             lock: Default::default(),
+            view_cache: Default::default(),
+            view_gate: Default::default(),
+            view_gen: Default::default(),
             exit_reserve: sm::default_exit_reserve().into(),
         }
+    }
+
+    /// [`Mandates::view`], reused for [`VIEW_TTL`]; concurrent askers share
+    /// one read (a public route must not make a chain read per request).
+    pub async fn cached_view(&self) -> Value {
+        let fresh = || {
+            self.view_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .filter(|(at, _)| at.elapsed() < VIEW_TTL)
+                .map(|(_, v)| v.clone())
+        };
+        if let Some(v) = fresh() {
+            return v;
+        }
+        let _one = self.view_gate.lock().await;
+        if let Some(v) = fresh() {
+            return v;
+        }
+        let gen_before = self.view_gen.load(std::sync::atomic::Ordering::SeqCst);
+        let v = self.view().await;
+        let mut cache = self.view_cache.lock().unwrap_or_else(|e| e.into_inner());
+        // An owner action ended while it was read: it may show the old
+        // mandate, so it isn't kept.
+        if self.view_gen.load(std::sync::atomic::Ordering::SeqCst) == gen_before {
+            *cache = Some((Instant::now(), v.clone()));
+        }
+        v
+    }
+
+    /// Forgets the cached view; called once an owner action's changes are
+    /// all made (the signer reloaded), so no read from before them stays.
+    fn forget_view(&self) {
+        let mut cache = self.view_cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.view_gen
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *cache = None;
     }
 
     /// The owner's exit reserve, lamports: kept for every later rewrite,
@@ -315,6 +365,14 @@ impl Mandates {
     pub async fn apply_exit_reserve(&self, lamports: u64) -> Value {
         self.exit_reserve
             .store(lamports, std::sync::atomic::Ordering::SeqCst);
+        let v = self.write_exit_reserve(lamports).await;
+        // After the signer has reloaded (or refused): a read from before
+        // isn't kept.
+        self.forget_view();
+        v
+    }
+
+    async fn write_exit_reserve(&self, lamports: u64) -> Value {
         let _g = self.lock.lock().await;
         let Some(mut m) = std::fs::read_to_string(&self.cfg.mandate_file)
             .ok()
@@ -382,6 +440,7 @@ impl Mandates {
     }
 
     fn save(&self, s: &State) -> Result<()> {
+        self.forget_view();
         let p = self.state_path();
         write_atomic(
             &p,
@@ -1146,6 +1205,9 @@ impl Mandates {
         } else {
             (false, false, None)
         };
+        // The signer's mandate is rewritten and reloaded: a view read
+        // before that isn't kept.
+        self.forget_view();
         let view = self.view().await;
         Ok(json!({
             "signature": sig.to_string(),
@@ -1345,7 +1407,7 @@ impl Service {
 
     pub async fn mandate_view(&self) -> Result<Value> {
         match self.mandates() {
-            Ok(m) => Ok(m.view().await),
+            Ok(m) => Ok(m.cached_view().await),
             Err(why) => Ok(json!({"format": FORMAT, "configured": false, "reason": why})),
         }
     }

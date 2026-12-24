@@ -20,8 +20,20 @@
   --c-s1: #257de0; --c-s2: #f47230; --c-s3: #00b894; --c-s4: #f2a600;
   --c-s1-wash: rgba(37, 125, 224, 0.10);
   --c-track: #cce3fd;
+  /* Ask the Brain's charts: slot 5 (a donut's fifth slice), "Other" (a donut's folded tail), up/down (candles,
+     a diverging bar's gain/loss, volume by direction) and a one-hue ramp for heatmaps (--c-seq-1 = low).
+     The reference palette's own steps, validated with the dataviz script on this surface (#ffffff). */
+  --c-s5: #ee7fac; --c-other: #a8a8a8;
+  --c-up: #008a17; --c-down: #ec4647;
+  --c-seq-1: #84b9f3; --c-seq-2: #519ced; --c-seq-3: #257de0; --c-seq-4: #1b64be; --c-seq-5: #0f4a96;
+  /* The ink of a label inside each step (the narratives' treemaps), by APCA. */
+  --c-seq-1-ink: #111111; --c-seq-2-ink: #ffffff; --c-seq-3-ink: #ffffff; --c-seq-4-ink: #ffffff; --c-seq-5-ink: #ffffff;
   --st-good: #0aac23; --st-warning: #fbb315; --st-serious: #f18a59; --st-critical: #dc3c3d;
   --st-good-text: #006c10;
+  /* The narratives treemap's momentum (a share falling ↔ rising): diverging, red ↔ blue with a grey middle, equal
+     OKLab steps per arm (poles L 0.57 / 0.55, halves 0.74 / 0.73); the ink of a label inside each, by APCA. */
+  --c-div-n2: #d33536; --c-div-n1: #e3948d; --c-div-0: #e3e3e3; --c-div-p1: #87abdb; --c-div-p2: #2370cd;
+  --c-div-n2-ink: #ffffff; --c-div-n1-ink: #111111; --c-div-0-ink: #111111; --c-div-p1-ink: #111111; --c-div-p2-ink: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -35,7 +47,15 @@
     --c-s1: #338ced; --c-s2: #e76624; --c-s3: #00a888; --c-s4: #d28e05;
     --c-s1-wash: rgba(51, 140, 237, 0.14);
     --c-track: #0e3d7e;
+    /* Validated on the dark card (#1e1e1e); the ramp flips so low values recede into the surface. */
+    --c-s5: #e24d8b; --c-other: #5e5e5e;
+    --c-up: #008a17; --c-down: #eb6263;
+    --c-seq-1: #1757ac; --c-seq-2: #257de0; --c-seq-3: #519ced; --c-seq-4: #84b9f3; --c-seq-5: #b6d5f8;
+    --c-seq-1-ink: #ffffff; --c-seq-2-ink: #ffffff; --c-seq-3-ink: #ffffff; --c-seq-4-ink: #111111; --c-seq-5-ink: #111111;
     --st-good-text: #53c556;
+    /* Its own dark steps (poles L 0.61 / 0.59, halves 0.48 / 0.47, middle 0.35): white labels on each. */
+    --c-div-n2: #d94a4b; --c-div-n1: #894744; --c-div-0: #3a3a3a; --c-div-p1: #3b5d85; --c-div-p2: #2f7fd6;
+    --c-div-n2-ink: #ffffff; --c-div-n1-ink: #ffffff; --c-div-0-ink: #ffffff; --c-div-p1-ink: #ffffff; --c-div-p2-ink: #ffffff;
   }
 }
 
@@ -61,6 +81,8 @@ a:hover { text-decoration: underline; }
 /* uPlot: let our tokens drive the chrome. */
 .uplot { font-family: var(--font-mono); }
 .u-select { background: var(--c-s1-wash); }
+/* Ask the Brain's time charts: a solid hairline crosshair (never dashed). */
+.ask-time .u-cursor-x { border-right: 1px solid var(--c-axis); }
 
 /* Sideways scrollers show a shadow on the side that has more to see (the
    covers scroll with the content, the shadows stay put), so a phone reader

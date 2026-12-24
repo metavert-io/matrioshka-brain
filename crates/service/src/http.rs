@@ -87,18 +87,32 @@ pub fn router(svc: Service, web_dir: Option<std::path::PathBuf>) -> Router {
         .route("/agent/describe/{kind}/{id}", get(agent_describe_get))
         .route(
             "/agent/run",
-            post(agent_run).layer(DefaultBodyLimit::max(AGENT_BODY_LIMIT)),
+            post(agent_run)
+                .layer(DefaultBodyLimit::max(AGENT_BODY_LIMIT))
+                .layer(axum::middleware::from_fn_with_state(
+                    svc.clone(),
+                    crate::community::web::auth_first,
+                )),
         )
         .route("/models", get(models_list))
         .route(
             "/models/import",
-            post(model_import).layer(DefaultBodyLimit::max(IMPORT_BODY_LIMIT)),
+            post(model_import)
+                .layer(DefaultBodyLimit::max(IMPORT_BODY_LIMIT))
+                .layer(axum::middleware::from_fn_with_state(
+                    svc.clone(),
+                    crate::community::web::auth_first,
+                )),
         )
         .route(
             "/models/staged",
             get(models_staged)
                 .post(model_stage_artifact)
-                .layer(DefaultBodyLimit::max(IMPORT_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(IMPORT_BODY_LIMIT))
+                .layer(axum::middleware::from_fn_with_state(
+                    svc.clone(),
+                    crate::community::web::auth_first,
+                )),
         )
         .route("/models/{id}", get(model_show))
         .route("/models/{id}/{action}", post(model_action))
@@ -124,22 +138,35 @@ pub fn router(svc: Service, web_dir: Option<std::path::PathBuf>) -> Router {
             post(mcp_post)
                 .get(mcp_get)
                 .delete(mcp_get)
-                .layer(DefaultBodyLimit::max(AGENT_BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(AGENT_BODY_LIMIT))
+                .layer(axum::middleware::from_fn(
+                    crate::community::forensics::mcp::with_request_headers,
+                ))
+                .layer(axum::middleware::from_fn_with_state(
+                    svc.clone(),
+                    crate::community::web::auth_first,
+                )),
         )
         .with_state(svc.clone());
     let mut app = Router::new()
         .merge(mcp)
         .merge(crate::chat_http::router(svc.clone()))
-        .nest("/api/v1", crate::http_v1::router(svc))
+        .merge(crate::community::http::router(svc.clone()))
+        .nest("/api/v1", crate::http_v1::router(svc.clone()))
         .nest("/api", api);
     if let Some(dir) = web_dir {
-        let index = dir.join("index.html");
-        app = app.fallback_service(
-            tower_http::services::ServeDir::new(dir)
-                .fallback(tower_http::services::ServeFile::new(index)),
-        );
+        app = crate::community::web::serve(app, dir);
     }
-    app
+    let app = app
+        .layer(axum::middleware::from_fn_with_state(
+            svc.clone(),
+            crate::community::access::visitor_layer,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            svc,
+            crate::community::web::to_main_name,
+        ));
+    crate::community::web::edge(app)
 }
 
 async fn status(State(s): State<Service>) -> Json<serde_json::Value> {
@@ -271,9 +298,24 @@ async fn events_ws(
         Caller::Owner => q.rate.unwrap_or(0),
         Caller::Public => q.rate.unwrap_or(20).clamp(1, 50),
     };
+    // Open streams are capped in all, per visitor and per key (community::fast::conns).
+    let place = match s.dev.stream_place(&s, &h).await {
+        Ok(p) => p,
+        Err(why) => return ServiceError::OverBudget(why).into_response(),
+    };
     let rx = s.events.subscribe();
-    ws.on_upgrade(move |sock| stream_events(sock, rx, kinds, cap))
+    ws.on_upgrade(move |sock| async move {
+        stream_events(sock, rx, kinds, cap).await;
+        drop(place);
+    })
 }
+
+/// How often an event stream pings its client, and how long it waits to
+/// hear anything back before it ends the stream.
+const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+const SILENT_MAX: std::time::Duration = std::time::Duration::from_secs(75);
+/// The longest one message may take to send.
+const SEND_MAX: std::time::Duration = std::time::Duration::from_secs(10);
 
 async fn stream_events(
     mut sock: WebSocket,
@@ -284,41 +326,62 @@ async fn stream_events(
     let mut window_start = tokio::time::Instant::now();
     let mut sent_in_window = 0u32;
     let mut skipped = 0u64;
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.tick().await;
+    let mut heard = tokio::time::Instant::now();
     loop {
-        let ev = match rx.recv().await {
-            Ok(ev) => ev,
-            Err(RecvError::Lagged(n)) => {
-                skipped += n;
-                let _ = sock
-                    .send(Message::Text(json!({ "lagged": n }).to_string().into()))
-                    .await;
-                continue;
+        let msg = tokio::select! {
+            r = rx.recv() => match r {
+                Ok(ev) => {
+                    if let Some(k) = &kinds
+                        && !k.iter().any(|k| k == ev.body.kind())
+                    {
+                        continue;
+                    }
+                    if per_sec_cap > 0 {
+                        if window_start.elapsed().as_secs_f64() >= 1.0 {
+                            window_start = tokio::time::Instant::now();
+                            sent_in_window = 0;
+                        }
+                        if sent_in_window >= per_sec_cap {
+                            skipped += 1;
+                            continue;
+                        }
+                        sent_in_window += 1;
+                    }
+                    let Ok(text) = serde_json::to_string(&crate::community::names::scrubbed(
+                        json!({ "kind": ev.body.kind(), "event": &*ev, "skipped": skipped }),
+                    )) else {
+                        continue;
+                    };
+                    Message::Text(text.into())
+                }
+                Err(RecvError::Lagged(n)) => {
+                    skipped += n;
+                    Message::Text(json!({ "lagged": n }).to_string().into())
+                }
+                Err(RecvError::Closed) => return,
+            },
+            // Read what the client sends, so a Close or a dropped connection
+            // ends the stream at once (and Pings are answered); a client that
+            // stops answering pings is let go.
+            r = sock.recv() => match r {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {
+                    heard = tokio::time::Instant::now();
+                    continue;
+                }
+            },
+            _ = ping.tick() => {
+                if heard.elapsed() > SILENT_MAX {
+                    return;
+                }
+                Message::Ping(Default::default())
             }
-            Err(RecvError::Closed) => return,
         };
-        if let Some(k) = &kinds
-            && !k.iter().any(|k| k == ev.body.kind())
-        {
-            continue;
-        }
-        if per_sec_cap > 0 {
-            if window_start.elapsed().as_secs_f64() >= 1.0 {
-                window_start = tokio::time::Instant::now();
-                sent_in_window = 0;
-            }
-            if sent_in_window >= per_sec_cap {
-                skipped += 1;
-                continue;
-            }
-            sent_in_window += 1;
-        }
-        let Ok(text) = serde_json::to_string(
-            &json!({ "kind": ev.body.kind(), "event": &*ev, "skipped": skipped }),
-        ) else {
-            continue;
-        };
-        if sock.send(Message::Text(text.into())).await.is_err() {
-            return;
+        match tokio::time::timeout(SEND_MAX, sock.send(msg)).await {
+            Ok(Ok(())) => {}
+            _ => return,
         }
     }
 }
@@ -710,21 +773,14 @@ async fn mandate_sent(
 }
 
 /// The MCP spec asks servers to check Origin (DNS rebinding): a browser
-/// page may only call /mcp from the brain's own origin.
-fn origin_ok(h: &HeaderMap) -> bool {
-    let Some(origin) = h.get("origin").and_then(|o| o.to_str().ok()) else {
-        return true; // not a browser
-    };
-    let host = h.get("host").and_then(|o| o.to_str().ok()).unwrap_or("");
-    let o = origin
-        .strip_prefix("https://")
-        .or_else(|| origin.strip_prefix("http://"))
-        .unwrap_or("");
-    !host.is_empty() && o == host
+/// page may only call /mcp from the brain's own configured address, never
+/// one taken from the request (see `community::dev::mcp_origin_ok`).
+fn origin_ok(s: &Service, h: &HeaderMap) -> bool {
+    crate::community::dev::mcp_origin_ok(s, h)
 }
 
 async fn mcp_post(State(s): State<Service>, h: HeaderMap, body: axum::body::Bytes) -> Response {
-    if !origin_ok(&h) {
+    if !origin_ok(&s, &h) {
         return (
             StatusCode::FORBIDDEN,
             Json(json!({"error": "origin not allowed"})),
@@ -743,10 +799,17 @@ async fn mcp_post(State(s): State<Service>, h: HeaderMap, body: axum::body::Byte
         Ok(a) => a,
         Err(e) => return e.into_response(),
     };
+    crate::community::dev::mcp_seen(&s, &h, &a, &msg).await;
     let out = match &msg {
         serde_json::Value::Array(batch) => {
             let mut out = vec![];
-            for m in batch.iter().take(50) {
+            // Batches: 50 messages, 10 without a key (threat model TM-10).
+            let most = if matches!(a, crate::agent::Actor::Public) {
+                10
+            } else {
+                50
+            };
+            for m in batch.iter().take(most) {
                 if let Some(r) = crate::mcp::handle(&s, &a, m).await {
                     out.push(r);
                 }
@@ -768,13 +831,21 @@ async fn mcp_get() -> StatusCode {
 
 /// Every setting's value, with what it does and its default (public, like
 /// the rest of the reads; changing one is the owner's `settings.set`).
-async fn settings_show(State(s): State<Service>) -> Result<Json<serde_json::Value>, ServiceError> {
+async fn settings_show(
+    State(s): State<Service>,
+    h: HeaderMap,
+) -> Result<Json<serde_json::Value>, ServiceError> {
     let st = crate::settings::load(&s.store.pg).await?;
     let keys: Vec<serde_json::Value> = crate::settings::KEYS
         .iter()
         .map(|k| json!({"key": k.key, "about": k.about, "default": (k.default)()}))
         .collect();
-    Ok(Json(json!({"values": st.values, "keys": keys})))
+    let mut values = st.values;
+    if caller(&s, &h) != Caller::Owner {
+        // Wallet lists are the owner's to see (threat model TM-39).
+        values.retain(|k, _| !crate::settings::PRIVATE.contains(&k.as_str()));
+    }
+    Ok(Json(json!({"values": values, "keys": keys})))
 }
 
 /// The same as POST /agent/describe, as a link (index and path in the

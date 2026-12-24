@@ -233,6 +233,35 @@ async fn every_kind_of_record_proves_through_the_api() {
     assert_eq!(mine["ranges"]["proposal"][1], recs[6].reference);
     assert!(mine["explorer"].as_str().unwrap().contains("5LandedSig"));
     assert!(v["state"]["state"].is_string());
+    assert_eq!(v["anchor_key_pinned"], false);
+    let unpinned = v["anchor_key"].clone();
+    assert!(unpinned.is_string(), "{v}");
+    // A pinned key (MB_ANCHOR_PUBKEY_PINNED) is the one published, said so.
+    let pin = "AnchorPin1111111111111111111111111111111111".to_string();
+    assert_eq!(pin.parse::<mb_types::Pubkey>().unwrap().to_string(), pin);
+    t.svc.status.write().unwrap().anchor.pinned_key = Some(pin.clone());
+    let (_, v) = get(&base, "/anchors?limit=1").await;
+    assert_eq!(
+        (v["anchor_key"].as_str(), v["anchor_key_pinned"].as_bool()),
+        (Some(pin.as_str()), Some(true))
+    );
+    assert_eq!(v["state"]["pinned_key"], pin);
+    // Review F9: a pin that isn't a Solana address (a typo) is never
+    // published as the key proofs are signed with; the key in use (or the
+    // last batch's) is, unpinned. The status still shows what was set.
+    for bad in [
+        "PinnedKey111",
+        "0OIl-not-base58",
+        "1AnchorPin1111111111111111111111111111111111",
+    ] {
+        t.svc.status.write().unwrap().anchor.pinned_key = Some(bad.into());
+        let (_, v) = get(&base, "/anchors?limit=1").await;
+        assert_eq!(v["anchor_key_pinned"], false, "{bad}");
+        assert_ne!(v["anchor_key"], bad, "{bad}");
+        assert_eq!(v["anchor_key"], unpinned, "{bad}");
+        assert_eq!(v["state"]["pinned_key"], bad);
+    }
+    t.svc.status.write().unwrap().anchor.pinned_key = None;
 }
 
 #[tokio::test]
@@ -251,6 +280,16 @@ async fn proofs_say_pending_not_batched_and_not_found() {
         (v["proof"].clone(), v["current_matches"].clone()),
         (Value::Null, Value::Null)
     );
+    // Anchoring is off (the default status): it says so.
+    assert!(
+        v["detail"]
+            .as_str()
+            .unwrap()
+            .contains("anchoring is off here"),
+        "{v}"
+    );
+    t.svc.status.write().unwrap().anchor.state = "waiting".into();
+    let (_, v) = get(&base, &format!("/proofs/{}", recs[5])).await;
     assert!(v["detail"].as_str().unwrap().contains("next anchoring run"));
     // In a batch that hasn't landed: a proof without its landing.
     let b = batch(store, &recs[5..6]).await;

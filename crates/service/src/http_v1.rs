@@ -61,19 +61,21 @@ async fn limit(State((svc, lim)): State<(Service, Limiter)>, req: Request, next:
         Who::Owner => (None, 0),
         Who::Client(c) => (Some(format!("c:{}", c.name)), CLIENT_RPS),
         Who::Public => {
-            // Behind a proxy (tailscale serve, Fly) the peer is the proxy, so
-            // the forwarded address is the caller.
-            let fwd = caller_ip(req.headers());
+            // The caller as every per-visitor limit counts it: the proxy the
+            // brain trusts (MB_TRUST_PROXY: Fly's header on Fly; the last
+            // X-Forwarded-For entry when set to `forwarded`, as behind
+            // tailscale serve), else the peer.
             let peer = req
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
-                .map(|c| c.0.ip().to_string());
+                .map(|c| c.0.ip());
             (
-                Some(format!("p:{}", fwd.or(peer).unwrap_or_default())),
+                Some(format!("p:{}", caller_ip(req.headers(), peer))),
                 PUBLIC_RPS,
             )
         }
     };
+    let (key, rps) = crate::community::dev::v1_rate(&svc, req.headers(), &who, key, rps).await;
     if let Some(k) = key
         && !lim.allow(&k, rps)
     {
@@ -108,9 +110,14 @@ pub fn router(svc: Service) -> Router {
         )
         .route("/stream", get(stream))
         .route("/resolve", get(resolve))
+        .merge(crate::community::dev::v1::routes())
         .layer(axum::middleware::from_fn_with_state(
             (svc.clone(), lim),
             limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            svc.clone(),
+            crate::community::dev::v1_edge,
         ))
         .with_state(svc)
 }
@@ -321,10 +328,17 @@ struct StreamQ {
 async fn stream(
     State(s): State<Service>,
     ext: axum::http::Extensions,
+    h: HeaderMap,
     Query(q): Query<StreamQ>,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ServiceError> {
     let w = who(&ext);
+    // Open streams are capped in all, per visitor and per key (community::fast::conns).
+    let place = s
+        .dev
+        .stream_place(&s, &h)
+        .await
+        .map_err(ServiceError::OverBudget)?;
     let pools = parse_pools(q.pools.as_deref().unwrap_or(""))?;
     let rows: Vec<(String, i32)> =
         sqlx::query_as("SELECT address, instrument_id FROM pools WHERE address = ANY($1)")
@@ -364,6 +378,7 @@ async fn stream(
     Ok(ws.on_upgrade(move |sock| async move {
         pump(sock, ev_rx, fv_rx, ids, kinds, cap).await;
         drop(guard);
+        drop(place);
     }))
 }
 
@@ -387,6 +402,7 @@ async fn pump(
     let mut window = tokio::time::Instant::now();
     let mut sent = 0u32;
     let mut skipped = 0u64;
+    let mut hb = crate::community::fast::socket_guard::Heartbeat::start().await;
     loop {
         let msg = tokio::select! {
             r = ev_rx.recv() => match r {
@@ -406,7 +422,7 @@ async fn pump(
                         }
                         sent += 1;
                     }
-                    json!({ "type": "event", "pool": pool, "kind": ev.body.kind(), "event": &*ev, "skipped": skipped })
+                    event_message(pool, &ev, skipped)
                 }
                 Err(RecvError::Lagged(n)) => {
                     skipped += n;
@@ -441,37 +457,38 @@ async fn pump(
             // Read what the client sends, so a Close (or a dropped connection)
             // ends the stream and releases its pools at once, and Pings are
             // answered (the library queues the Pong and flushes it on the
-            // next read). Anything else from the client is ignored.
+            // next read). Anything else from the client is ignored; a client
+            // that stops answering the stream's pings is let go.
             r = sock.recv() => match r {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
-                Some(Ok(_)) => continue,
+                Some(Ok(_)) => { hb.heard(); continue; }
             },
+            _ = hb.due() => if hb.ping(&mut sock).await { continue } else { return },
         };
-        if sock
-            .send(Message::Text(msg.to_string().into()))
-            .await
-            .is_err()
+        // A client too slow to take what it asked for is let go.
+        if !crate::community::fast::socket_guard::send(
+            &mut sock,
+            Message::Text(msg.to_string().into()),
+        )
+        .await
         {
             return;
         }
     }
 }
 
-/// The caller's address as the proxy in front of the brain saw it: Fly's
-/// `Fly-Client-IP`, else the last `X-Forwarded-For` entry (the one the
-/// nearest proxy added; earlier entries come from the client and can be
-/// anything). `None` without a proxy.
-fn caller_ip(h: &HeaderMap) -> Option<String> {
-    let header = |name: &str| h.get(name).and_then(|v| v.to_str().ok());
-    header("fly-client-ip")
-        .map(str::trim)
-        .or_else(|| {
-            header("x-forwarded-for")
-                .and_then(|v| v.rsplit(',').next())
-                .map(str::trim)
-        })
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+/// One event as the stream sends it, through the community edition's name
+/// filter as `/api/events` sends it (threat model TM-47 e).
+fn event_message(pool: &str, ev: &Event, skipped: u64) -> Value {
+    crate::community::names::scrubbed(
+        json!({ "type": "event", "pool": pool, "kind": ev.body.kind(), "event": ev, "skipped": skipped }),
+    )
+}
+
+/// The caller's address as every per-visitor limit counts it (see
+/// `community::relay`): the trusted proxy's word, else the connection's.
+fn caller_ip(h: &HeaderMap, peer: Option<std::net::IpAddr>) -> String {
+    crate::community::relay::client_ip_with(h, peer)
 }
 
 #[cfg(test)]
@@ -480,11 +497,60 @@ mod tests {
 
     #[test]
     fn caller_ip_ignores_what_the_client_sends() {
-        let mut h = HeaderMap::new();
-        assert_eq!(caller_ip(&h), None);
-        h.insert("x-forwarded-for", "6.6.6.6, 203.0.113.9".parse().unwrap());
-        assert_eq!(caller_ip(&h).as_deref(), Some("203.0.113.9"));
-        h.insert("fly-client-ip", "198.51.100.7".parse().unwrap());
-        assert_eq!(caller_ip(&h).as_deref(), Some("198.51.100.7"));
+        let h = HeaderMap::new();
+        let peer: std::net::IpAddr = "10.0.0.9".parse().unwrap();
+        assert_eq!(caller_ip(&h, Some(peer)), "10.0.0.9");
+        // An IPv6 caller counts as its /64.
+        let v6: std::net::IpAddr = "2001:db8:1:2:3:4:5:6".parse().unwrap();
+        assert_eq!(caller_ip(&h, Some(v6)), "2001:db8:1:2::/64");
+    }
+
+    /// TM-47 e: a pool's symbol on `/api/v1/stream` passes the name filter
+    /// as on `/api/events`.
+    #[test]
+    fn stream_events_pass_the_name_filter() {
+        use mb_contracts::{Body, InstrumentDef, InstrumentInfo, Source};
+        let key = |s: &str| s.parse::<mb_types::Pubkey>().unwrap();
+        let pool = "uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU";
+        let ev = |symbol: &str| Event {
+            seq: 1,
+            event_time: 1_796_267_699_000_000,
+            available_at: 1_796_267_699_000_000,
+            source: Source::Derived,
+            instrument: Some(InstrumentId(7)),
+            evidence: None,
+            body: Body::Instrument(InstrumentInfo {
+                def: InstrumentDef {
+                    id: InstrumentId(7),
+                    pool: key(pool),
+                    base_mint: key("As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump"),
+                    quote_mint: key("So11111111111111111111111111111111111111112"),
+                    base_decimals: 6,
+                    quote_decimals: 9,
+                    dex: "pumpswap".into(),
+                    symbol: symbol.into(),
+                },
+                created_at: None,
+                tier: "hot".into(),
+            }),
+        };
+        let hidden = crate::community::names::HIDDEN;
+        for bad in ["HITLER", "claim.xyz", "\u{202E}FAG"] {
+            let m = event_message(pool, &ev(bad), 0);
+            assert_eq!(
+                m["event"]["body"]["Instrument"]["def"]["symbol"], hidden,
+                "{m}"
+            );
+            assert!(!m.to_string().contains(bad), "{m}");
+        }
+        let m = event_message(pool, &ev("JELLY"), 3);
+        assert_eq!(
+            m["event"]["body"]["Instrument"]["def"]["symbol"], "JELLY",
+            "{m}"
+        );
+        assert_eq!(
+            (m["pool"].as_str(), m["skipped"].as_u64()),
+            (Some(pool), Some(3))
+        );
     }
 }

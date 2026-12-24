@@ -4,4 +4,15 @@ useDefault = true
 
 [allowlist]
 description = "Public Solana token and pool addresses in recorded API fixtures"
-paths = ['''crates/perceive/tests/fixtures/.*\.json''']
+paths = [
+  '''crates/perceive/tests/fixtures/.*\.json''',
+  '''crates/service/tests/fixtures/community/(backfill|culture|ownership|substance|wallets)/.*\.(json|html)''',
+]
+# Test values: X's own documented OAuth example, RFC 6455's example WebSocket
+# key, made-up tokens and example anchor keys.
+regexTarget = "line"
+regexes = [
+  '''xvz1evFS4wEEPTGEFPHBog|kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw|370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb|LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE|oauth_signature="hCtSmYh''',
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+  '''export const TOKEN = 'mbd_W|export const ANCHOR_KEY = 'Anchr|FVen3''',
+]

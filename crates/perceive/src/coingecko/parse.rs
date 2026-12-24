@@ -109,11 +109,22 @@ fn token_meta(v: &Value) -> TokenMeta {
         name: a["name"].as_str().map(str::to_string),
         decimals: a["decimals"].as_i64().map(|d| d as i16),
         coingecko_id: a["coingecko_coin_id"].as_str().map(str::to_string),
-        image_url: a["image_url"]
-            .as_str()
-            .filter(|s| !s.is_empty() && *s != "missing.png")
-            .map(str::to_string),
+        image_url: a["image_url"].as_str().and_then(https_image),
     }
+}
+
+/// An image address the web app may show: https, no spaces or control
+/// characters, at most 2 KB (anything else, "missing.png" included, is
+/// dropped).
+pub fn https_image(s: &str) -> Option<String> {
+    let s = s.trim();
+    let scheme = s.get(..8).filter(|p| p.eq_ignore_ascii_case("https://"))?;
+    let ok = s.len() <= 2048
+        && s.len() > scheme.len()
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '\\');
+    ok.then(|| s.to_string())
 }
 
 /// Pools from megafilter, trending, top-pools, token pools, DEX pools or
@@ -399,6 +410,33 @@ mod tests {
         assert_eq!(p.base.as_ref().unwrap().decimals, Some(6));
         assert!(p.stats.reserve_usd.unwrap() > 1000.0);
         assert_eq!(p.stats.h1.buys, 997);
+    }
+
+    #[test]
+    fn only_https_images_are_kept() {
+        let meta = |url: &str| {
+            token_meta(&serde_json::json!({"id": "solana_X", "attributes": {"image_url": url}}))
+                .image_url
+        };
+        let ok = "https://coin-images.coingecko.com/coins/images/1/small/x.png";
+        assert_eq!(meta(ok).as_deref(), Some(ok));
+        for bad in [
+            "missing.png",
+            "",
+            "http://example.com/x.png",
+            "javascript:alert(1)",
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "//evil.example/x.png",
+            "https://",
+            "https://x.example/a b.png",
+            "https://x.example/\"onerror=\"x",
+        ] {
+            assert_eq!(meta(bad), None, "{bad}");
+        }
+        assert_eq!(
+            meta(&format!("https://x.example/{}", "a".repeat(3000))),
+            None
+        );
     }
 
     #[test]

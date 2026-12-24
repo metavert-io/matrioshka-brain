@@ -1,0 +1,254 @@
+{
+ "sha": "086e33d110289d9e5b36b7399748e8167b7851e9",
+ "tree": [
+  {
+   "mode": "040000",
+   "path": ".cursor-plugin",
+   "sha": "5796ab3f61c19611e7dd2441ece3764fb172beca",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/5796ab3f61c19611e7dd2441ece3764fb172beca"
+  },
+  {
+   "mode": "100644",
+   "path": ".cursor-plugin/plugin.json",
+   "sha": "4503a18dced268cdeabee24a048f6d14df693197",
+   "size": 683,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/4503a18dced268cdeabee24a048f6d14df693197"
+  },
+  {
+   "mode": "100644",
+   "path": ".gitignore",
+   "sha": "2752eb92e5922f0f1d60494d1793a54775e0d830",
+   "size": 24,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/2752eb92e5922f0f1d60494d1793a54775e0d830"
+  },
+  {
+   "mode": "100644",
+   "path": "AGENTS.md",
+   "sha": "56d175f0d6e28e988ee96468ce24455fddfb25ef",
+   "size": 2076,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/56d175f0d6e28e988ee96468ce24455fddfb25ef"
+  },
+  {
+   "mode": "100644",
+   "path": "CHANGELOG.md",
+   "sha": "acb55cafd5ab343a56d6140d70fc1513eede5a56",
+   "size": 3048,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/acb55cafd5ab343a56d6140d70fc1513eede5a56"
+  },
+  {
+   "mode": "100644",
+   "path": "LICENSE",
+   "sha": "b5ae2a4e181a686f777c4bfaf3a020a9662b740e",
+   "size": 11338,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/b5ae2a4e181a686f777c4bfaf3a020a9662b740e"
+  },
+  {
+   "mode": "100644",
+   "path": "README.md",
+   "sha": "7a6ff8b615e210e50c1a3e2f16e60dbbdd73eda8",
+   "size": 10083,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/7a6ff8b615e210e50c1a3e2f16e60dbbdd73eda8"
+  },
+  {
+   "mode": "100644",
+   "path": "REVIEWING.md",
+   "sha": "d565fc320998e1f1fd3b6b661ff8f2eb5965924b",
+   "size": 6047,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/d565fc320998e1f1fd3b6b661ff8f2eb5965924b"
+  },
+  {
+   "mode": "100644",
+   "path": "SECURITY.md",
+   "sha": "0f0aab9745eb687cddeecece925dd9f0b5cb80c6",
+   "size": 1919,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/0f0aab9745eb687cddeecece925dd9f0b5cb80c6"
+  },
+  {
+   "mode": "040000",
+   "path": "assets",
+   "sha": "389e35be64ce2c0843c20429f04a88bbdfecfe48",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/389e35be64ce2c0843c20429f04a88bbdfecfe48"
+  },
+  {
+   "mode": "100644",
+   "path": "assets/logo.png",
+   "sha": "f6e23debbf439e59d7ea96443e11fa8c2b3d062b",
+   "size": 18821,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/f6e23debbf439e59d7ea96443e11fa8c2b3d062b"
+  },
+  {
+   "mode": "100644",
+   "path": "assets/screenshot-result-card.png",
+   "sha": "83728786a3b150151a631673cc4961f3dad20828",
+   "size": 66050,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/83728786a3b150151a631673cc4961f3dad20828"
+  },
+  {
+   "mode": "100644",
+   "path": "assets/screenshot-viewer.png",
+   "sha": "b81f52794cdc88e5a798c08cbd24017b9d264003",
+   "size": 279042,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/b81f52794cdc88e5a798c08cbd24017b9d264003"
+  },
+  {
+   "mode": "040000",
+   "path": "commands",
+   "sha": "abe2c1f67c294bab91ac4b8c6d82bfe54709d291",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/abe2c1f67c294bab91ac4b8c6d82bfe54709d291"
+  },
+  {
+   "mode": "100644",
+   "path": "commands/embed.md",
+   "sha": "243936cf098a54fd43ed2e6bc7fc4e9080f213e7",
+   "size": 3371,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/243936cf098a54fd43ed2e6bc7fc4e9080f213e7"
+  },
+  {
+   "mode": "100644",
+   "path": "commands/make-3d.md",
+   "sha": "137d426b64b897e4a2325979bc9c6cdf8cd15864",
+   "size": 2552,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/137d426b64b897e4a2325979bc9c6cdf8cd15864"
+  },
+  {
+   "mode": "100644",
+   "path": "commands/rig.md",
+   "sha": "4a8382d0634f6de908e857b1d8e40949ff892107",
+   "size": 2105,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/4a8382d0634f6de908e857b1d8e40949ff892107"
+  },
+  {
+   "mode": "100644",
+   "path": "llms.txt",
+   "sha": "0bb700d9aac97dabea0c463bb402cc646daa4649",
+   "size": 2724,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/0bb700d9aac97dabea0c463bb402cc646daa4649"
+  },
+  {
+   "mode": "100644",
+   "path": "mcp.json",
+   "sha": "5c66789c849a7129feafe85789939369cecaa34e",
+   "size": 130,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/5c66789c849a7129feafe85789939369cecaa34e"
+  },
+  {
+   "mode": "040000",
+   "path": "rules",
+   "sha": "1801f426f19acef3db9e65af95b0f9b5bd7a1ef1",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/1801f426f19acef3db9e65af95b0f9b5bd7a1ef1"
+  },
+  {
+   "mode": "100644",
+   "path": "rules/look-at-the-model.mdc",
+   "sha": "28613d09c34fd6a51908a32cfa69d03fb6ebf82d",
+   "size": 1209,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/28613d09c34fd6a51908a32cfa69d03fb6ebf82d"
+  },
+  {
+   "mode": "100644",
+   "path": "rules/search-catalog-before-generating.mdc",
+   "sha": "e9e13ff5382f1d6c3033dcaf6b84763c7fb6857c",
+   "size": 1342,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/e9e13ff5382f1d6c3033dcaf6b84763c7fb6857c"
+  },
+  {
+   "mode": "040000",
+   "path": "skills",
+   "sha": "7293c8e15e6f0c53260d12a6ea3e9f4869505889",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/7293c8e15e6f0c53260d12a6ea3e9f4869505889"
+  },
+  {
+   "mode": "040000",
+   "path": "skills/create-3d-avatar",
+   "sha": "29b80e0b803a3384992f7a7ef8359f1e2636fc2e",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/29b80e0b803a3384992f7a7ef8359f1e2636fc2e"
+  },
+  {
+   "mode": "100644",
+   "path": "skills/create-3d-avatar/SKILL.md",
+   "sha": "593fc3b4ea8032f2b47222b0d28e6a35970ad17f",
+   "size": 7018,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/593fc3b4ea8032f2b47222b0d28e6a35970ad17f"
+  },
+  {
+   "mode": "040000",
+   "path": "skills/find-3d-assets",
+   "sha": "cc89f89e2e59dd5410fcb96e52e6117f85db89dc",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/cc89f89e2e59dd5410fcb96e52e6117f85db89dc"
+  },
+  {
+   "mode": "100644",
+   "path": "skills/find-3d-assets/SKILL.md",
+   "sha": "89953a5d64acf97f3f93d3505ae852ca65957875",
+   "size": 7193,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/89953a5d64acf97f3f93d3505ae852ca65957875"
+  },
+  {
+   "mode": "040000",
+   "path": "skills/generate-3d-model",
+   "sha": "2099925c13dda79a2ea8430e5d0f91c39018950b",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/2099925c13dda79a2ea8430e5d0f91c39018950b"
+  },
+  {
+   "mode": "100644",
+   "path": "skills/generate-3d-model/SKILL.md",
+   "sha": "a0ddbffffc0570ca41cfae4d398a0e43db7997ed",
+   "size": 5152,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/a0ddbffffc0570ca41cfae4d398a0e43db7997ed"
+  },
+  {
+   "mode": "100644",
+   "path": "skills/generate-3d-model/reference.md",
+   "sha": "c9bcc7f5625b103f314c4f31da2639e38eb98eb6",
+   "size": 4780,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/c9bcc7f5625b103f314c4f31da2639e38eb98eb6"
+  },
+  {
+   "mode": "040000",
+   "path": "skills/rig-a-model",
+   "sha": "77e818ec4a52ff5b49e7692ec003e6f5ad22d665",
+   "type": "tree",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/77e818ec4a52ff5b49e7692ec003e6f5ad22d665"
+  },
+  {
+   "mode": "100644",
+   "path": "skills/rig-a-model/SKILL.md",
+   "sha": "ee6f8f838ea7a45fca32d512e47086a42216a4a0",
+   "size": 4981,
+   "type": "blob",
+   "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/blobs/ee6f8f838ea7a45fca32d512e47086a42216a4a0"
+  }
+ ],
+ "truncated": false,
+ "url": "https://api.github.com/repos/example-dev/three-ws-cursor-plugin/git/trees/086e33d110289d9e5b36b7399748e8167b7851e9"
+}

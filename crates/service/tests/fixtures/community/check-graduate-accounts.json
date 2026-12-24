@@ -1,0 +1,44 @@
+{
+ "what": "getMultipleAccounts (base64) of its LP mint, base vault and quote vault, in that order",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.1",
+   "slot": 483215481
+  },
+  "value": [
+   {
+    "data": [
+     "AQAAAPPx4dcfl6XzzLt4QbINrsWDkNX45+uHURSfrN+ehfejAAAAAAAAAAAJAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+     "base64"
+    ],
+    "executable": false,
+    "lamports": 540750,
+    "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "rentEpoch": 18446744073709551615,
+    "space": 82
+   },
+   {
+    "data": [
+     "exknZUEuOLuuLc7eCCOay/3/R2UqJ3b2znUavbIKns/z8eHXH5el88y7eEGyDa7Fg5DV+Ofrh1EUn6zfnoX3o0q6JS46XAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAAAA=",
+     "base64"
+    ],
+    "executable": false,
+    "lamports": 767350,
+    "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "rentEpoch": 18446744073709551615,
+    "space": 170
+   },
+   {
+    "data": [
+     "BpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAHz8eHXH5el88y7eEGyDa7Fg5DV+Ofrh1EUn6zfnoX3ozF/ogAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEAAAArgwsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+     "base64"
+    ],
+    "executable": false,
+    "lamports": 11403868,
+    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "rentEpoch": 18446744073709551615,
+    "space": 165
+   }
+  ]
+ }
+}

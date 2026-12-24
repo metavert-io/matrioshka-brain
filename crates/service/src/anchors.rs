@@ -70,6 +70,7 @@ fn kind_name(k: Kind) -> &'static str {
         Kind::Model => "model",
         Kind::Memo => "memo",
         Kind::Proposal => "proposal",
+        Kind::Community => "the brain's flag",
     }
 }
 
@@ -78,14 +79,18 @@ impl Service {
     pub async fn anchors(&self, limit: i64) -> Result<Value> {
         let st = self.status.read().unwrap().anchor.clone();
         let batches = sa::batches(&self.store.pg, limit.clamp(1, 500)).await?;
-        let key = st
-            .anchor_key
+        // The pinned key (MB_ANCHOR_PUBKEY_PINNED) when set and an address:
+        // the only one the job anchors with.
+        let pin = st.valid_pin().map(str::to_string);
+        let key = pin
             .clone()
+            .or_else(|| st.anchor_key.clone())
             .or_else(|| batches.first().and_then(|b| b.anchor_key.clone()));
         Ok(json!({
             "format": ANCHORS_FORMAT,
             "network": st.network,
             "anchor_key": key,
+            "anchor_key_pinned": pin.is_some(),
             "state": st,
             "pending_leaves": st.pending_leaves,
             "batches": batches.iter().map(batch_view).collect::<Vec<_>>(),
@@ -143,7 +148,13 @@ impl Service {
                     Value::Null,
                     None,
                     None,
-                    format!("{name} is not in a batch yet: the next anchoring run commits it"),
+                    if self.status.read().unwrap().anchor.state == "off" {
+                        format!(
+                            "{name} is not in a batch yet: anchoring is off here for now, so it is not on Solana"
+                        )
+                    } else {
+                        format!("{name} is not in a batch yet: the next anchoring run commits it")
+                    },
                 ),
             });
         };

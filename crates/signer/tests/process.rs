@@ -403,6 +403,73 @@ fn the_anchor_key_from_the_environment_signs_anchors_and_is_never_shown() {
     }
 }
 
+/// `MB_SIGNER_ANCHOR_ONLY=1` with only `MB_ANCHOR_KEY`: no session key is
+/// read or generated (the Keychain is never asked for one), anchors are
+/// signed, the session key's ops refused; it won't start with a session key
+/// set, or without an anchor key.
+#[test]
+fn anchor_only_runs_with_the_anchor_key_alone() {
+    let anchor = SessionKey::generate();
+    let a = anchor.pubkey();
+    let dir = tempfile::tempdir().unwrap();
+    let kc = fake_keychain(dir.path());
+    let mut p = Proc::start(
+        None,
+        &[
+            ("MB_SIGNER_ANCHOR_ONLY", "1".into()),
+            ("MB_ANCHOR_KEY", anchor.insecure_base58()),
+            ("MB_SIGNER_SECURITY_BIN", kc.display().to_string()),
+        ],
+    );
+    p.wait_for_socket();
+    let mut c = Conn::open(&p.path("s.sock"));
+    assert_eq!(
+        c.ask(&json!({"op": "anchor_pubkey"}))["pubkey"],
+        a.to_string()
+    );
+    let memo = mb_anchor::memo_text(&[1; 32], 1, 3);
+    let tx = mb_chain::anchor_tx(&a, &memo, solana_hash::Hash::new_from_array([2; 32]), 100);
+    let v = c.ask(&json!({"op": "sign_anchor", "tx": b64(&tx)}));
+    assert_eq!(v["ok"], true, "{v}");
+    let v = c.ask(&json!({"op": "pubkey"}));
+    assert_eq!(v, json!({"ok": false, "error": mb_signer::ANCHOR_ONLY}));
+    let v = c.ask(&json!({"op": "sign", "tx": b64(&tx)}));
+    assert_eq!(v, json!({"ok": false, "refused": mb_signer::ANCHOR_ONLY}));
+    let out = p.output();
+    assert!(out.contains("anchor-only"), "{out}");
+    assert!(out.contains(&a.to_string()));
+    for s in secret_forms(&anchor) {
+        assert!(
+            !out.contains(&s),
+            "the anchor key appears in output or journal"
+        );
+    }
+    // The Keychain was never asked for anything (a session key above all).
+    assert!(
+        !dir.path().join("argv.log").exists(),
+        "anchor-only never looks for a session key"
+    );
+
+    // With a session key set as well: it refuses to start.
+    let key = SessionKey::generate();
+    let mut p = Proc::start(
+        Some(&key.insecure_base58()),
+        &[
+            ("MB_SIGNER_ANCHOR_ONLY", "1".into()),
+            ("MB_ANCHOR_KEY", anchor.insecure_base58()),
+        ],
+    );
+    assert!(!p.child.wait().unwrap().success());
+    let out = p.output();
+    assert!(out.contains("unset MB_SIGNER_KEY"), "{out}");
+    assert!(!p.path("s.sock").exists());
+    // Without an anchor key: it refuses to start, and says what it needs.
+    let mut p = Proc::start(None, &[("MB_SIGNER_ANCHOR_ONLY", "1".into())]);
+    assert!(!p.child.wait().unwrap().success());
+    let out = p.output();
+    assert!(out.contains("needs the anchor key"), "{out}");
+}
+
 /// A stand-in `security` that keeps one item per account in a file
 /// (`item-<account>.hex`) and logs its command lines. Never a real keychain.
 fn fake_keychain(dir: &Path) -> PathBuf {

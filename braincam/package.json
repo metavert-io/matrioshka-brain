@@ -1,0 +1,12 @@
+{
+  "name": "braincam",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "daedala test scenes",
+    "build": "daedala cook scenes/matrioshka.ts shells_glb cortex_glb filaments_glb && mkdir -p ../web/public/braincam && cp out/shells.glb out/cortex.glb out/filaments.glb ../web/public/braincam/"
+  },
+  "dependencies": {
+    "daedala": "github:metavert-io/daedala#v0.1.3"
+  }
+}

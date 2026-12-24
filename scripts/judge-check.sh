@@ -4,8 +4,9 @@
 # the running brain, then teardown. Exits non-zero, with the app's log, if
 # anything fails.
 #
-# The brain runs the way a first-time user's would: a CoinGecko key and no
-# Solana key. Its CoinGecko (and Jupiter) is mb-fakes, built and run on this
+# The brain runs the way a first-time user's would, as their own copy: no
+# community token, a CoinGecko key and no Solana key, and no password or
+# owner's token chosen (Compose makes them up and must never print them). Its CoinGecko (and Jupiter) is mb-fakes, built and run on this
 # machine and reached from the container as host.docker.internal, so no key
 # is needed and no credits are spent.
 #
@@ -115,11 +116,8 @@ in_docker() { jq -r ".$1" "$work/fakes.json" | sed -E 's#//[^/:]+:#//host.docker
 say "fakes up: CoinGecko and Jupiter on this machine ($fakes_bind)"
 
 # The quick start's .env, with made-up values (the key goes to the fakes).
-owner="$(openssl rand -hex 24)"
 {
   echo "COINGECKO_API_KEY=judge-check-not-a-key"
-  echo "MB_DB_PASSWORD=$(openssl rand -hex 16)"
-  echo "MB_OWNER_TOKEN=$owner"
   echo "MB_APP_PORT=$app_port"
   echo "MB_DB_PORT=$db_port"
   echo "MB_GIT_COMMIT=$commit"
@@ -183,8 +181,33 @@ say "web app ok"
 init="$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"judge-check","version":"1"}}}')"
 echo "$init" | jq -e '.result.serverInfo.name == "matrioshka-brain"' > /dev/null || fail "MCP initialize: $init"
 tools="$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -c '[.result.tools[].name]')"
-[ "$tools" = '["status","find","describe","run"]' ] || fail "MCP tools: $tools"
+echo "$tools" | jq -e '.[:4] == ["status","find","describe","run"] and (index("wallets") != null)' > /dev/null || fail "MCP tools: $tools"
 say "MCP ok: $(echo "$init" | jq -r .result.protocolVersion), tools $tools"
+
+# 4b. Someone's own copy: no token anywhere, open to this computer with no
+#     login, closed to other names and other sites' pages.
+site() { curl -fsS --max-time 10 "$@" "$api/site.js" | sed -E 's/^window\.__MB_SITE__ = //; s/;$//'; }
+site | jq -e '.setup == "own" and .open == true and .token == null and .badge == null' > /dev/null || fail "site.js: $(site)"
+site | jq -e '[.missing[].key] | (index("HELIUS_API_KEY") != null) and (index("COINGECKO_API_KEY") == null)' > /dev/null ||
+  fail "site.js doesn't say which keys are missing: $(site)"
+site -H 'Host: rebound.example' | jq -e '.open == false and (.missing | length) == 0' > /dev/null || fail "another name was let in as the owner"
+code() { curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$@"; }
+new_key=(-X POST -H 'Content-Type: application/json' -d '{"name":"judge"}' "$api/api/community/dev/keys")
+[ "$(code -H "Origin: $api" "${new_key[@]}")" = 200 ] || fail "the owner couldn't make a developer key with no login"
+[ "$(code -H 'Origin: https://evil.example' "${new_key[@]}")" = 403 ] || fail "another site's page could write"
+[ "$(code -H 'Host: rebound.example' "${new_key[@]}")" = 403 ] || fail "a rebound name could write"
+[ "$(code "$api/api/community/stakers")" = 404 ] || fail "stakers answered with no token"
+get /api/community/badge | jq -e '.enabled == false' > /dev/null || fail "a badge with no token"
+[ "$(code -X POST -H "Origin: $api" -H 'Content-Type: application/json' -d '{"engaged":false}' "$api/api/kill")" = 401 ] ||
+  [ "$(code -X POST -H "Origin: $api" -H 'Content-Type: application/json' -d '{"engaged":false}' "$api/api/kill")" = 403 ] ||
+  fail "the kill switch opened without the owner's token"
+made="$(compose exec -T app cat /secrets/owner_token /secrets/db_password)"
+[ "$(printf '%s\n' "$made" | wc -l | tr -d ' ')" = 2 ] || fail "Compose didn't make the password and the token"
+compose logs --no-color > "$work/logs.txt" 2>&1
+printf '%s\n' "$made" > "$work/made.txt"
+if grep -qFf "$work/made.txt" "$work/logs.txt"; then fail "a made-up secret is in the logs"; fi
+rm -f "$work/made.txt" "$work/logs.txt"
+say "own copy ok: open here, closed to other names and sites, no token, secrets kept out of the logs"
 
 # 5. An agent key from the CLI inside the container (the README's step),
 #    then MCP status with it.
@@ -205,4 +228,4 @@ lp_says_solana() {
 wait_for 240 "a screen whose LP rule says it needs a Solana key" lp_says_solana
 say "screen ok: $(mcp "$find_candidates" | jq -r '.result.structuredContent.items[0].failed[] | select(.rule == "lp_burned") | "\(.rule): \(.reason)"')"
 
-say "PASS: fresh clone → docker compose up → status, pools, web app, MCP, agent key, screen"
+say "PASS: fresh clone → docker compose up → status, pools, web app, MCP, own copy, agent key, screen"

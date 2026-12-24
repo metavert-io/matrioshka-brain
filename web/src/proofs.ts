@@ -10,7 +10,13 @@
 export const DOMAIN = 'mb-anchor/1'
 export const PROOF_FORMAT = 'mb-proof/1'
 export const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
-export const KINDS = ['journal', 'policy', 'model', 'memo', 'proposal'] as const
+/** The newest transaction version getTransaction asks for. Mainnet carries
+ * version-1 transactions (SIMD-0385); a node refuses one to a request
+ * asking for less, so an anchor sent as version 1 could never be verified.
+ * Their JSON reads like v0's (a transactionConfig in the message, no lookup
+ * tables). Same as mb_types::MAX_TX_VERSION and verify_anchor.py's. */
+export const MAX_TX_VERSION = 1
+export const KINDS = ['journal', 'policy', 'model', 'memo', 'proposal', 'community'] as const
 export type Kind = (typeof KINDS)[number]
 
 /** The public RPC of each network: what "Verify on Solana" asks by
@@ -373,7 +379,7 @@ export async function fetchTx(rpcUrl: string, signature: string, f: typeof fetch
         jsonrpc: '2.0',
         id: 1,
         method: 'getTransaction',
-        params: [signature, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }],
+        params: [signature, { encoding: 'json', maxSupportedTransactionVersion: MAX_TX_VERSION, commitment: 'confirmed' }],
       }),
     })
   } catch {
@@ -423,6 +429,10 @@ export type AnchorState = {
   pending_leaves?: number
   balance_lamports?: number | null
   anchor_key?: string | null
+  /** The only key anchoring may use (MB_ANCHOR_PUBKEY_PINNED), published outside the brain too. */
+  pinned_key?: string | null
+  /** Nothing is written or sent while the anchor wallet holds less (lamports; 0: no floor). */
+  floor_lamports?: number
 }
 
 /** `GET /api/anchors` (mb-anchors/1). */
@@ -430,10 +440,15 @@ export type Anchors = {
   format: 'mb-anchors/1'
   network: string
   anchor_key: string | null
+  /** `anchor_key` is the pinned one: anchoring refuses any other. */
+  anchor_key_pinned?: boolean
   state: AnchorState
   pending_leaves: number
   batches: AnchorBatch[]
 }
+
+/** Where every leaf of a batch is published (`GET /api/anchors/<id>/leaves`, mb-anchor-leaves/1). */
+export const leavesUrl = (id: number) => `/api/anchors/${Math.trunc(id)}/leaves`
 
 // ---- for the view --------------------------------------------------------
 
@@ -449,6 +464,13 @@ export function parseRecord(input: string): { record: string } | { error: string
     r = r.toLowerCase()
     return /^[0-9a-f]{64}$/.test(r) ? { record: `${k}:${r}` } : { error: `A ${k} is named by its 64-character hash.` }
   }
+  if (k === 'community') {
+    // The community edition's flags: community:screen.<id>, community:take.<id> or community:verdict.<id>.
+    const dot = r.indexOf('.')
+    const what = dot < 0 ? '' : r.slice(0, dot)
+    const n = what === 'screen' || what === 'take' || what === 'verdict' ? rustInt(r.slice(dot + 1), false, U64) : null
+    return n == null ? { error: 'A flag is named community:screen.<id>, community:take.<id> or community:verdict.<id>.' } : { record: `community:${what}.${n}` }
+  }
   const n = rustInt(r, false, U64)
   if (n == null) return at < 0 ? unknown : { error: `A ${k} is named by its number.` }
   return { record: `${k}:${n}` }
@@ -457,7 +479,7 @@ export function parseRecord(input: string): { record: string } | { error: string
 /** Where a block explorer shows a transaction or an account. */
 export function explorerUrl(what: 'tx' | 'address', id: string, network: string): string {
   const cluster = network === 'mainnet' ? '' : network === 'devnet' ? '?cluster=devnet' : `?cluster=custom`
-  return `https://explorer.solana.com/${what}/${id}${cluster}`
+  return `https://explorer.solana.com/${what}/${encodeURIComponent(id)}${cluster}`
 }
 
 export type CheckState = 'pass' | 'fail' | 'waiting' | 'not_run'
@@ -536,6 +558,7 @@ export const KIND_NAMES: Record<Kind, [string, string]> = {
   model: ['model', 'models'],
   memo: ['memo', 'memos'],
   proposal: ['proposal', 'proposals'],
+  community: ['flag', 'flags'],
 }
 
 /** A record name in words: "journal record 1234", "policy 4e68…08e9". */
@@ -543,6 +566,9 @@ export function recordName(record: string): string {
   const at = record.indexOf(':')
   const k = record.slice(0, at) as Kind
   const r = record.slice(at + 1)
+  // A community flag: "the brain's check 12", "the brain's take 7".
+  if (k === 'community')
+    return r.startsWith('screen.') ? `the brain’s check ${r.slice(7)}` : r.startsWith('take.') ? `the brain’s take ${r.slice(5)}` : r.startsWith('verdict.') ? `the brain’s verdict at graduation ${r.slice(8)}` : `flag ${r}`
   const name = KIND_NAMES[k]?.[0] ?? k
   return `${name} ${r.length > 16 ? `${r.slice(0, 8)}…${r.slice(-4)}` : r}`
 }

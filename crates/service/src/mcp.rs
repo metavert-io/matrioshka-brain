@@ -54,7 +54,9 @@ pub(crate) fn tools() -> Value {
                 "as_of": {"type": "string", "description": "claims: what was known at this RFC 3339 time"},
                 "author": {"type": "string"}, "key": {"type": "string"},
                 "pass": {"type": "boolean"}, "grounded": {"type": "boolean"},
-                "hours": {"type": "integer"}, "limit": {"type": "integer"}
+                "hours": {"type": "integer"}, "limit": {"type": "integer"},
+                "days": {"type": "integer", "description": "narratives: the window, 1 to 28 days"},
+                "by": {"type": "string", "enum": ["people", "volume", "pool_sol", "graduations"], "description": "narratives: what to rank by"}
             }, "required": ["kind"]},
             "annotations": {"readOnlyHint": true}
         },
@@ -116,6 +118,15 @@ pub async fn call(
             let a = args.get("args").cloned().unwrap_or(json!({}));
             svc.run(actor, s("action"), &a).await
         }
+        crate::community::ownership::mcp::NAME => {
+            crate::community::ownership::mcp::call(svc, actor, args).await
+        }
+        crate::community::breadth::mcp::NAME => {
+            crate::community::breadth::mcp::call(svc, actor, args).await
+        }
+        crate::community::forensics::mcp::NAME => {
+            crate::community::forensics::mcp::call(svc, actor, args).await
+        }
         _ => Err(ServiceError::BadRequest(format!("unknown tool {name}"))),
     }
 }
@@ -146,7 +157,9 @@ pub async fn handle(svc: &Service, actor: &Actor, msg: &Value) -> Option<Value> 
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools": tools()}),
+        "tools/list" => {
+            json!({"tools": crate::community::forensics::mcp::with(svc, crate::community::breadth::mcp::with(svc, crate::community::ownership::mcp::with(svc, tools())))})
+        }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));

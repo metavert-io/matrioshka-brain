@@ -9,6 +9,7 @@ use chrono::NaiveDate;
 #[derive(Clone, Debug)]
 pub struct Config {
     pub database_url: String,
+    /// Empty: no key, so the brain starts and asks CoinGecko nothing.
     pub coingecko_key: String,
     pub helius_key: Option<String>,
     pub owner_token: String,
@@ -93,6 +94,12 @@ pub struct Config {
     pub anchor_network: mb_service::mandate::Network,
     pub anchor_rpc_url: Option<String>,
     pub anchor_cu_price: u64,
+    /// The only anchor key anchoring may use (`MB_ANCHOR_PUBKEY_PINNED`,
+    /// base58), published outside the brain; unset: any.
+    pub anchor_pin: Option<String>,
+    /// No batch is written or sent while the anchor wallet holds less
+    /// (`MB_ANCHOR_MIN_LAMPORTS`, default 0.01 SOL; 0 turns it off).
+    pub anchor_min_lamports: u64,
 }
 
 /// Where settings are read from: the environment, or a map in tests.
@@ -138,9 +145,13 @@ impl Config {
         };
         Ok(Config {
             database_url: var("DATABASE_URL").context("DATABASE_URL is required")?,
-            coingecko_key: var("COINGECKO_API_KEY").context("COINGECKO_API_KEY is required")?,
+            coingecko_key: var("COINGECKO_API_KEY").unwrap_or_default(),
             helius_key: var("HELIUS_API_KEY"),
-            owner_token: var("MB_OWNER_TOKEN").unwrap_or_default(),
+            owner_token: {
+                let t = var("MB_OWNER_TOKEN").unwrap_or_default();
+                mb_service::owner_token_ok(&t).map_err(|e| anyhow::anyhow!(e))?;
+                t
+            },
             engine_socket: var("MB_ENGINE_SOCKET")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| data_dir.join("engine.sock")),
@@ -234,6 +245,13 @@ impl Config {
             },
             anchor_rpc_url: var("MB_ANCHOR_RPC_URL"),
             anchor_cu_price: l.num("MB_ANCHOR_CU_PRICE", 1_000)?,
+            anchor_pin: var("MB_ANCHOR_PUBKEY_PINNED")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            anchor_min_lamports: l.num(
+                "MB_ANCHOR_MIN_LAMPORTS",
+                crate::anchor::DEFAULT_MIN_LAMPORTS,
+            )?,
             data_dir,
         })
     }
@@ -330,6 +348,17 @@ mod tests {
         })
     }
 
+    /// A short owner token is refused at start (threat model TM-3); none
+    /// leaves owner actions off.
+    #[test]
+    fn a_short_owner_token_is_refused() {
+        assert!(cfg(&[("MB_OWNER_TOKEN", "hunter2")]).is_err());
+        assert!(cfg(&[("MB_OWNER_TOKEN", &"a".repeat(40))]).is_err());
+        let long = "4f2a9c0e7b1d3856a2c4e6f8091b3d5f7a9c1e3b5d7f9a2c4e6b8d0f1a3c5e7";
+        assert_eq!(cfg(&[("MB_OWNER_TOKEN", long)]).unwrap().owner_token, long);
+        assert_eq!(cfg(&[]).unwrap().owner_token, "");
+    }
+
     #[test]
     fn phase_5_settings_have_defaults_and_parse() {
         let c = cfg(&[]).unwrap();
@@ -393,6 +422,16 @@ mod tests {
         assert_eq!(c.anchor_network, Network::Mainnet);
         assert_eq!(c.anchor_rpc(), None, "no Helius key, no RPC");
         assert_eq!(c.anchor_cu_price, 1_000);
+        assert_eq!(c.anchor_pin, None, "no pin unless set");
+        assert_eq!(c.anchor_min_lamports, 10_000_000, "a floor of 0.01 SOL");
+        let c = cfg(&[
+            ("MB_ANCHOR_PUBKEY_PINNED", " Pin111 "),
+            ("MB_ANCHOR_MIN_LAMPORTS", "0"),
+        ])
+        .unwrap();
+        assert_eq!(c.anchor_pin.as_deref(), Some("Pin111"));
+        assert_eq!(c.anchor_min_lamports, 0);
+        assert!(cfg(&[("MB_ANCHOR_MIN_LAMPORTS", "lots")]).is_err());
         let c = cfg(&[("MB_ANCHOR", "1"), ("HELIUS_API_KEY", "k")]).unwrap();
         assert!(c.anchor);
         assert!(

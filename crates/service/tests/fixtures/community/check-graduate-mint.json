@@ -1,0 +1,50 @@
+{
+ "what": "getAccountInfo (jsonParsed) of DUCKCLUB's mint 9HXPoE3Mdi7NDSoHdC5X7jRLfE3ebzJStbVcunjhqfXk, a coin that graduated 2026-12-18 with 0.03 SOL (public mainnet RPC, 2026-12-19)",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.1",
+   "slot": 483215133
+  },
+  "value": {
+   "data": {
+    "parsed": {
+     "info": {
+      "decimals": 6,
+      "extensions": [
+       {
+        "extension": "metadataPointer",
+        "state": {
+         "authority": null,
+         "metadataAddress": "9HXPoE3Mdi7NDSoHdC5X7jRLfE3ebzJStbVcunjhqfXk"
+        }
+       },
+       {
+        "extension": "tokenMetadata",
+        "state": {
+         "additionalMetadata": [],
+         "mint": "9HXPoE3Mdi7NDSoHdC5X7jRLfE3ebzJStbVcunjhqfXk",
+         "name": "Duck Club",
+         "symbol": "DUCKCLUB",
+         "updateAuthority": null,
+         "uri": "https://ipfs.io/ipfs/QmekAT33NNfeGnhHbqAR6uV58RonxH7TUWCFfBfkyZQoyR"
+        }
+       }
+      ],
+      "freezeAuthority": null,
+      "isInitialized": true,
+      "mintAuthority": null,
+      "supply": "2000000000000000"
+     },
+     "type": "mint"
+    },
+    "program": "spl-token-2022",
+    "space": 402
+   },
+   "executable": false,
+   "lamports": 1364750,
+   "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "rentEpoch": 18446744073709551615,
+   "space": 402
+  }
+ }
+}

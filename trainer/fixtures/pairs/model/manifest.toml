@@ -1,0 +1,25 @@
+contract = 1
+name = "forensics-pair"
+format = "gbdt"
+inputs = ["act_min", "act_max", "shared_coins", "shared_share", "entry_support", "entry_expected", "entry_logp", "exit_support", "exit_expected", "exit_logp", "same_slot", "lead_share", "gap_median", "settings_shared", "settings_rarest", "software_same", "tables_shared", "tables_rarest", "payers_shared", "holdings_split", "map_same_slot", "filtered"]
+feature_set = "forensics-pair/1"
+registry_hash = "ecde5831d62bb07fa9b5d8fea76796c9bb793dd56c18b5ee545aa6131e17baef"
+output = "probability"
+
+[provenance]
+dataset_hash = "32c629bf82c65ef8f7ff854f77870aa8ff1e4cf10f1d5aa766a4242244874087"
+trainer = "mb-trainer 0.1.0"
+objective = "PU: P(a paper trail joins the pair | behaviour), labelled against unlabelled pairs sampled within activity strata; Platt-calibrated on the fit period's last share by time"
+seed = "7"
+dataset_format = "mb-pairs/1"
+rows = 19782
+train_rows = 7913
+holdout_from_us = 1800853200000000
+params = "{\"bagging_fraction\":1.0,\"bagging_freq\":0,\"boost_from_average\":true,\"boosting\":\"gbdt\",\"calib\":0.2,\"deterministic\":true,\"feature_fraction\":1.0,\"force_row_wise\":true,\"lambda_l2\":1.0,\"learning_rate\":0.05,\"linear_tree\":false,\"max_bin\":255,\"max_depth\":-1,\"metric\":\"None\",\"min_data_in_leaf\":40,\"min_sum_hessian_in_leaf\":0.001,\"neg_per_pos\":20,\"num_boost_round\":100,\"num_leaves\":15,\"num_threads\":1,\"objective\":\"binary\",\"platt\":[3.9046629955881227,0.9922968823032982],\"seed\":7,\"sigmoid\":1.0,\"use_missing\":true,\"verbosity\":-1,\"zero_as_missing\":false}"
+
+[provenance.libraries]
+"lightgbm" = "4.7.0"
+"mb-trainer" = "0.1.0"
+"numpy" = "2.5.5"
+"python" = "3.13.18"
+"scipy" = "1.18.1"

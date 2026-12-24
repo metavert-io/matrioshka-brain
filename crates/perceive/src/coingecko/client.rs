@@ -12,6 +12,9 @@ use serde_json::Value;
 use crate::governor::{Denied, Governor, Priority};
 
 const BASE: &str = "https://pro-api.coingecko.com/api/v3";
+/// The largest answer read: a longer one is an error, stopped there and
+/// never read whole (threat model TM-35).
+const MAX_ANSWER: usize = 32 << 20;
 
 #[derive(Clone)]
 pub struct CoinGecko {
@@ -85,6 +88,11 @@ impl CoinGecko {
         self
     }
 
+    /// Whether there is a key to ask with. Without one nothing is sent.
+    pub fn has_key(&self) -> bool {
+        !self.key.is_empty()
+    }
+
     /// The stream's address.
     pub fn ws_url(&self) -> &str {
         &self.ws_url
@@ -99,6 +107,9 @@ impl CoinGecko {
         query: &[(&str, String)],
         prio: Priority,
     ) -> Result<Fetched, FetchError> {
+        if !self.has_key() {
+            return Err(FetchError::Denied(Denied::NoKey));
+        }
         let mut attempt = 0u32;
         loop {
             let reservation = self
@@ -126,10 +137,10 @@ impl CoinGecko {
                 Err(e) => return Err(FetchError::Network(e.to_string())),
             };
             let status = res.status().as_u16();
-            let body = res
-                .bytes()
+            // Read up to MAX_ANSWER only (threat model TM-35).
+            let body = crate::solana::rpc::read_capped(res, MAX_ANSWER)
                 .await
-                .map_err(|e| FetchError::Network(e.to_string()))?;
+                .map_err(|e| FetchError::Network(crate::solana::rpc::strip_url(&e)))?;
             let latency_ms = started.elapsed().as_millis() as u32;
             let received_at = now_us();
             let ok = (200..300).contains(&status);
@@ -203,6 +214,9 @@ impl CoinGecko {
     /// Provider-reported usage for this key: (used this month, monthly limit).
     /// The `/key` endpoint is not metered; it is not run through the budget.
     pub async fn key_usage(&self) -> Result<(f64, f64), FetchError> {
+        if !self.has_key() {
+            return Err(FetchError::Denied(Denied::NoKey));
+        }
         let res = self
             .http
             .get(format!("{}/key", self.base))

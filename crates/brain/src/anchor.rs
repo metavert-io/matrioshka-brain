@@ -43,6 +43,25 @@
 //! The anchor wallet's balance is read every run; under
 //! [`LOW_BALANCE_LAMPORTS`] the agenda gets an item for the owner.
 //!
+//! The signer is asked for its anchor key every run, and the two refusals
+//! below are checked against the key it holds now. A refusal (or no key)
+//! stops writing, signing and sending only: batches already sent are still
+//! looked up and recorded once landed, and missing block times still
+//! filled in ([`Job::read_only`]), so a seal that landed in time is never
+//! left pending for want of a lookup.
+//!
+//! Two refusals guard every run (the community edition's switch-on, PoF
+//! Phase 0), each with one log line when it starts and the reason in
+//! status, until it no longer holds:
+//! - the pin (`MB_ANCHOR_PUBKEY_PINNED`, [`Job::pinned`]): the anchor key
+//!   published outside the brain. When set, the signer's anchor key (and
+//!   the key that actually signed each transaction) must be that key, else
+//!   nothing is written or sent (`off`). A pin that isn't a Solana address
+//!   refuses everything.
+//! - the floor (`MB_ANCHOR_MIN_LAMPORTS`, [`Job::floor`]): under it, or with
+//!   the balance unread, no batch is written or sent (`paused`), so the
+//!   wallet never runs dry halfway.
+//!
 //! The job talks to the chain through [`AnchorChain`], so it is tested
 //! against an in-memory chain; [`RpcChain`] is the real one (`mb-signer`
 //! over its socket, the RPC through `mb_chain::ChainRpc`).
@@ -59,8 +78,13 @@ use mb_store::anchors::{self as sa, Batch, MAX_LEAVES};
 use serde_json::json;
 
 /// Under this the agenda asks the owner to fund the anchor wallet (0.005
-/// SOL, about 70 anchors at the default fees).
+/// SOL, about 990 anchors at the default fees: 5,060 lamports each). With
+/// a floor set, the item comes at twice the floor if that is higher, so the
+/// owner hears before anchoring stops.
 pub const LOW_BALANCE_LAMPORTS: u64 = 5_000_000;
+/// The floor `MB_ANCHOR_MIN_LAMPORTS` defaults to in the brain (0.01 SOL,
+/// about a day and a half of anchors at one a minute).
+pub const DEFAULT_MIN_LAMPORTS: u64 = 10_000_000;
 /// Most batches one run sends (a backlog catches up a few at a time).
 const MAX_BATCHES_PER_RUN: usize = 5;
 /// Most landed batches one run fills the block time in for.
@@ -152,6 +176,12 @@ pub struct Job<C> {
     /// mainnet, devnet or localnet.
     pub network: String,
     key: Option<String>,
+    /// The only anchor key this job may anchor with, when set.
+    pin: Option<String>,
+    /// No batch is written or sent while the wallet holds less (0: none).
+    floor: u64,
+    /// The refusal in force (logged once, when it starts).
+    refusing: Option<String>,
 }
 
 /// How far a batch got this run.
@@ -170,7 +200,51 @@ impl<C: AnchorChain> Job<C> {
             status,
             network: network.into(),
             key: None,
+            pin: None,
+            floor: 0,
+            refusing: None,
         }
+    }
+
+    /// Anchors only with `pin` (base58), the key published outside the
+    /// brain; `None`: any key the signer holds. Shown in status.
+    pub fn pinned(mut self, pin: Option<String>) -> Self {
+        let pin = pin.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+        self.update(|a| a.pinned_key = pin.clone());
+        self.pin = pin;
+        self
+    }
+
+    /// Writes and sends nothing while the anchor wallet holds under
+    /// `lamports` (or its balance can't be read). Shown in status.
+    pub fn floor(mut self, lamports: u64) -> Self {
+        self.update(|a| a.floor_lamports = lamports);
+        self.floor = lamports;
+        self
+    }
+
+    /// Why the pin refuses `key`, if it does.
+    fn pin_refuses(&self, key: &str) -> Option<String> {
+        let pin = self.pin.as_deref()?;
+        if !valid_pubkey(pin) {
+            return Some(format!(
+                "refused: the pinned anchor key (MB_ANCHOR_PUBKEY_PINNED) {pin:?} isn't a Solana address; nothing is anchored until it is fixed"
+            ));
+        }
+        (key != pin).then(|| {
+            format!(
+                "refused: the signer's anchor key {key} isn't the pinned key {pin} (MB_ANCHOR_PUBKEY_PINNED); nothing is anchored until they match"
+            )
+        })
+    }
+
+    /// Says `why` in status as `state`, logging it once when it starts.
+    fn refuse(&mut self, state: &str, why: String) {
+        if self.refusing.as_deref() != Some(why.as_str()) {
+            tracing::error!(network = %self.network, reason = %why, "anchoring refuses to start");
+            self.refusing = Some(why.clone());
+        }
+        self.set(state, why);
     }
 
     fn set(&self, state: &str, detail: impl Into<String>) {
@@ -213,40 +287,74 @@ impl<C: AnchorChain> Job<C> {
         tracing::info!(key = %payer, network = %self.network, "the signer's anchor key changed; anchoring with this one");
         self.key = Some(payer.to_string());
         self.update(|a| a.anchor_key = Some(payer.to_string()));
-        self.balance(payer).await;
+        let _ = self.balance(payer).await;
     }
 
     /// One run.
     pub async fn tick(&mut self) -> anyhow::Result<()> {
         self.update(|a| a.last_run_at = Some(mb_types::now_us()));
-        let key = match &self.key {
-            Some(k) => k.clone(),
-            None => match self.chain.pubkey().await {
-                Ok(k) => {
+        // The key the signer holds now, asked every run: the pin and the
+        // floor are checked against it, never against a key it held before.
+        let key = match self.chain.pubkey().await {
+            Ok(k) => {
+                if self.key.as_deref() != Some(k.as_str()) {
                     tracing::info!(key = %k, network = %self.network, "anchoring with this key");
                     self.update(|a| a.anchor_key = Some(k.clone()));
                     self.key = Some(k.clone());
-                    k
                 }
-                Err(e) => {
-                    self.refresh().await?;
-                    match e {
-                        ChainError::NoKey(why) => self.set(
-                            "off",
-                            format!("the signer has no anchor key ({why}); asking again next run"),
-                        ),
-                        ChainError::Unavailable(why) | ChainError::Refused(why) => self.set(
-                            "failing",
-                            format!(
-                                "couldn't ask the signer for its anchor key ({why}); trying again next run"
-                            ),
-                        ),
-                    }
-                    return Ok(());
+                k
+            }
+            Err(e) => {
+                if matches!(e, ChainError::NoKey(_)) {
+                    self.key = None;
+                    self.update(|a| a.anchor_key = None);
                 }
-            },
+                self.read_only().await?;
+                match e {
+                    ChainError::NoKey(why) => self.set(
+                        "off",
+                        format!("the signer has no anchor key ({why}); asking again next run"),
+                    ),
+                    ChainError::Unavailable(why) | ChainError::Refused(why) => self.set(
+                        "failing",
+                        format!(
+                            "couldn't ask the signer for its anchor key ({why}); trying again next run"
+                        ),
+                    ),
+                }
+                return Ok(());
+            }
         };
-        self.balance(&key).await;
+        if let Some(why) = self.pin_refuses(&key) {
+            // Asked again next run: the signer may be given the right key.
+            self.key = None;
+            self.update(|a| a.anchor_key = None);
+            self.read_only().await?;
+            self.refuse("off", why);
+            return Ok(());
+        }
+        let balance = self.balance(&key).await;
+        if self.floor > 0 {
+            let why = match balance {
+                Some(b) if b >= self.floor => None,
+                Some(b) => Some(format!(
+                    "refused: the anchor wallet {key} holds {:.9} SOL, under the floor of {:.9} SOL (MB_ANCHOR_MIN_LAMPORTS); fund it and anchoring starts on the next run",
+                    b as f64 / 1e9,
+                    self.floor as f64 / 1e9
+                )),
+                None => Some(format!(
+                    "refused: the anchor wallet {key}'s balance couldn't be read, so it can't be checked against the floor; trying again next run"
+                )),
+            };
+            if let Some(why) = why {
+                self.read_only().await?;
+                self.refuse("paused", why);
+                return Ok(());
+            }
+        }
+        if self.refusing.take().is_some() {
+            tracing::info!(network = %self.network, key = %key, "anchoring: the refusal no longer holds; anchoring");
+        }
         let pg = self.store.pg.clone();
         let mut landed = 0;
         let mut stop = None;
@@ -260,6 +368,7 @@ impl<C: AnchorChain> Job<C> {
                     }
                     let key = self.key.clone().unwrap_or_else(|| key.clone());
                     let b = sa::create_batch(&pg, &leaves, &self.network, Some(&key)).await?;
+                    mb_store::community_pof::keep_tree(&pg, b.id).await;
                     tracing::info!(batch = b.id, records = b.count, "anchor batch written");
                     b
                 }
@@ -282,6 +391,50 @@ impl<C: AnchorChain> Job<C> {
             None => self.set("waiting", "nothing new to anchor"),
         }
         Ok(())
+    }
+
+    /// While nothing may be signed or sent (no key, the pin, the floor):
+    /// what was already sent is still looked up, and recorded once it
+    /// landed ([`Job::confirm_sent`]); missing block times are still filled
+    /// in; the counts refreshed. So a seal that landed in time is never
+    /// left `pending` past its flag's outcome for want of a lookup.
+    async fn read_only(&mut self) -> anyhow::Result<()> {
+        self.confirm_sent().await?;
+        self.backfill().await?;
+        self.refresh().await
+    }
+
+    /// The batches on this network that were sent (their signature
+    /// recorded), oldest first, each looked up once: landed → recorded.
+    /// Never signs or sends; stops at the first that hasn't landed.
+    async fn confirm_sent(&mut self) -> anyhow::Result<usize> {
+        let pg = self.store.pg.clone();
+        let mut landed = 0;
+        for _ in 0..MAX_BATCHES_PER_RUN {
+            let Some(b) = sa::pending(&pg, &self.network).await? else {
+                break;
+            };
+            let (Some(sig), Some(until)) = (b.signature.clone(), b.valid_until) else {
+                break;
+            };
+            match self.chain.lookup(&sig, until as u64).await {
+                Outcome::Landed {
+                    slot,
+                    block_time,
+                    err: None,
+                } => {
+                    self.landed(&b, &sig, slot, block_time).await?;
+                    landed += 1;
+                }
+                Outcome::Landed { err: Some(e), .. } => {
+                    sa::note_error(&pg, b.id, &format!("the transaction failed on chain: {e}"))
+                        .await?;
+                    break;
+                }
+                Outcome::NotLanded | Outcome::Unknown => break,
+            }
+        }
+        Ok(landed)
     }
 
     /// Takes one pending batch as far as it goes this run.
@@ -338,6 +491,18 @@ impl<C: AnchorChain> Job<C> {
                 ));
             }
         };
+        // The key that really signed must be the pinned one; else nothing
+        // is recorded or sent.
+        if let Some(why) = self.pin_refuses(&signed.payer) {
+            sa::note_error(pg, b.id, &why).await?;
+            self.key = None;
+            self.update(|a| a.anchor_key = None);
+            if self.refusing.as_deref() != Some(why.as_str()) {
+                tracing::error!(network = %self.network, reason = %why, "anchoring refuses to start");
+                self.refusing = Some(why.clone());
+            }
+            return Ok(Step::Stop("off", why));
+        }
         // Recorded before it is sent, so a restart finds it by signature;
         // with the key that really signed it.
         sa::mark_sent(
@@ -432,22 +597,28 @@ impl<C: AnchorChain> Job<C> {
         Ok(())
     }
 
-    /// The anchor wallet's balance into status; under the floor, an agenda
-    /// item for the owner.
-    async fn balance(&self, key: &str) {
+    /// The anchor wallet's balance into status (and returned); under
+    /// [`LOW_BALANCE_LAMPORTS`] (or twice the floor, if higher) an agenda
+    /// item for the owner. `None` when it couldn't be read.
+    async fn balance(&self, key: &str) -> Option<u64> {
         match self.chain.balance(key).await {
             Ok(lamports) => {
                 self.update(|a| a.balance_lamports = Some(lamports));
-                if lamports < LOW_BALANCE_LAMPORTS
-                    && let Err(e) = low_balance_item(&self.store, key, lamports).await
+                let alert = LOW_BALANCE_LAMPORTS.max(self.floor.saturating_mul(2));
+                if lamports < alert
+                    && let Err(e) = low_balance_item(&self.store, key, lamports, alert).await
                 {
                     tracing::warn!(error = %e, "anchor: the low-balance agenda item failed");
                 }
+                Some(lamports)
             }
-            Err(e) => tracing::warn!(
-                error = %mb_chain::strip_urls(&e.to_string()),
-                "anchor: reading the wallet's balance failed"
-            ),
+            Err(e) => {
+                tracing::warn!(
+                    error = %mb_chain::strip_urls(&e.to_string()),
+                    "anchor: reading the wallet's balance failed"
+                );
+                None
+            }
         }
     }
 
@@ -471,7 +642,12 @@ impl<C: AnchorChain> Job<C> {
 
 /// The agenda item asking the owner to fund the anchor wallet: one a day
 /// at most once dismissed.
-async fn low_balance_item(store: &Store, key: &str, lamports: u64) -> anyhow::Result<()> {
+async fn low_balance_item(
+    store: &Store,
+    key: &str,
+    lamports: u64,
+    alert: u64,
+) -> anyhow::Result<()> {
     let day = Utc::now().format("%Y-%m-%d").to_string();
     mb_store::mind::agenda_refresh(
         &store.pg,
@@ -480,7 +656,7 @@ async fn low_balance_item(store: &Store, key: &str, lamports: u64) -> anyhow::Re
         &format!(
             "the anchor wallet {key} holds {:.6} SOL, under {:.3}: the owner funds it, or anchoring stops when the fees run out",
             lamports as f64 / 1e9,
-            LOW_BALANCE_LAMPORTS as f64 / 1e9
+            alert as f64 / 1e9
         ),
         4.5,
         &json!([{"anchor_key": key, "day": day}]),
@@ -488,6 +664,11 @@ async fn low_balance_item(store: &Store, key: &str, lamports: u64) -> anyhow::Re
     )
     .await?;
     Ok(())
+}
+
+/// Whether `s` is a Solana address (base58 of 32 bytes).
+pub fn valid_pubkey(s: &str) -> bool {
+    s.parse::<mb_chain::Address>().is_ok()
 }
 
 /// The real chain: the signer's anchor key over its socket, the RPC

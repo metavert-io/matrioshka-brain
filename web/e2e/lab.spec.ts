@@ -4,6 +4,7 @@ import { compareRows, money, provenanceRows, solSize } from '../src/lab.ts'
 import { int } from '../src/format.ts'
 import * as fx from '../src/labFixtures.ts'
 import type { Tournament } from '../src/api.ts'
+import { expectCurrent } from './mockApi.ts'
 
 const afterChecks: (() => void)[] = []
 test.afterEach(() => {
@@ -51,7 +52,7 @@ test('renders every section without overflow, numbers as the API sent them', asy
   await mock(page)
   await page.goto('/#/lab')
   await expect(page.getByRole('heading', { name: 'Lab', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Lab' })).toHaveAttribute('aria-current', 'page')
+  await expectCurrent(page, 'Lab')
 
   // Tournament standings.
   const e = fx.entrant

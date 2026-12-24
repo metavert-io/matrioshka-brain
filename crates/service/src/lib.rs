@@ -7,6 +7,7 @@ pub mod approvals;
 pub mod calibrate;
 pub mod chat;
 pub mod chat_http;
+pub mod community;
 pub mod devnet;
 pub mod exec;
 pub mod features;
@@ -36,6 +37,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+pub use community::owner::token_ok as owner_token_ok;
 pub use features::{FeatureHub, Watched};
 pub use status::{FeedState, Status};
 
@@ -70,6 +72,10 @@ pub struct Service {
     pub mandates: mandate::Slot,
     /// The built-in chat's API key and endpoint (`chat.rs`).
     pub chat: chat::ChatConfig,
+    /// The community edition's Developers program (keys, usage).
+    pub dev: community::dev::Dev,
+    /// Wrong owner tokens per visitor (`community::owner`).
+    owner_tries: community::owner::Tries,
 }
 
 /// Who is calling.
@@ -133,15 +139,23 @@ impl Service {
             measure_now: None,
             mandates: Err("the mandate isn't set up in this process".into()),
             chat: chat::ChatConfig::from_env(),
+            dev: Default::default(),
+            owner_tries: Default::default(),
         }
     }
 
-    /// Constant-time comparison of a presented bearer token.
+    /// Constant-time comparison of a presented bearer token. A visitor
+    /// whose wrong owner tokens reached `community::owner::OWNER_TRIES` in
+    /// its window is refused even the right one until the window lets
+    /// another try in (threat model TM-3).
     pub fn caller(&self, bearer: Option<&str>) -> Caller {
         match bearer {
             Some(t)
                 if !self.owner_token.is_empty()
-                    && ct_eq(t.as_bytes(), self.owner_token.as_bytes()) =>
+                    && community::owner::owner_try(t)
+                    && self
+                        .owner_tries
+                        .check(|| ct_eq(t.as_bytes(), self.owner_token.as_bytes())) =>
             {
                 Caller::Owner
             }

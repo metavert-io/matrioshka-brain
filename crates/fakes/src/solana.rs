@@ -53,6 +53,8 @@ struct Inner {
     largest: HashMap<String, Vec<(String, u64)>>,
     /// `getBlockTime` per slot; others answer null.
     block_times: HashMap<u64, i64>,
+    /// The next this many JSON-RPC requests answer HTTP 429.
+    rate_limited: usize,
     calls: Vec<(String, Value)>,
     subscribed: Vec<String>,
     unsubscribed: usize,
@@ -102,7 +104,7 @@ impl FakeSolana {
             push: broadcast::channel(4096).0,
         };
         let router = Router::new()
-            .route("/", post(rpc).get(ws))
+            .route("/", post(rpc_or_429).get(ws))
             // A sender's connection-warming ping (Helius answers "ok").
             .route("/ping", axum::routing::get(|| async { "ok" }))
             .with_state(sh.clone());
@@ -264,6 +266,12 @@ impl FakeSolana {
             .unwrap()
             .block_times
             .insert(slot, unix_seconds);
+    }
+
+    /// The next `n` JSON-RPC requests answer HTTP 429 Too Many Requests, as
+    /// a rate-limited public RPC does (`getProgramAccounts` on mainnet).
+    pub fn set_rate_limited(&self, n: usize) {
+        self.sh.inner.lock().unwrap().rate_limited = n;
     }
 
     /// `sendTransaction` fails with `message` while set.
@@ -439,6 +447,21 @@ pub fn transaction_json(b64: &str, slot: u64, block_time: i64) -> Option<Value> 
     }))
 }
 
+/// The JSON-RPC error a node answers `getTransaction` with when the
+/// transaction's version is newer than the request's
+/// `maxSupportedTransactionVersion` (`config`, the call's second
+/// parameter), or when it is versioned and the request names none; `None`
+/// when it would return the transaction (a legacy one, or not found). The
+/// rule and the words are `mb_types::tx_version_refusal`'s, shared with the
+/// community's scripted reader.
+pub fn version_refusal(tx: &Value, config: &Value) -> Option<Value> {
+    let (code, message) = mb_types::tx_version_refusal(
+        tx["version"].as_u64(),
+        config["maxSupportedTransactionVersion"].as_u64(),
+    )?;
+    Some(json!({"code": code, "message": message}))
+}
+
 /// The first signature of a base64 wire transaction (a short-vec count,
 /// then 64-byte signatures), base58.
 fn first_signature(b64: &str) -> Option<String> {
@@ -459,6 +482,42 @@ fn account_json(a: &Account) -> Value {
         "rentEpoch": u64::MAX,
         "space": a.data.len(),
     })
+}
+
+/// HTTP 429 while `set_rate_limited` has requests left (counted, not
+/// recorded as calls), else the JSON-RPC answer.
+async fn rpc_or_429(State(sh): State<Shared>, body: String) -> axum::response::Response {
+    {
+        let mut g = sh.inner.lock().unwrap();
+        if g.rate_limited > 0 {
+            g.rate_limited -= 1;
+            return (
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "Too many requests",
+            )
+                .into_response();
+        }
+    }
+    rpc(State(sh), body).await.into_response()
+}
+
+/// A `getProgramAccounts` filter: `dataSize`, or `memcmp` with base58
+/// bytes (or `"encoding": "base64"`).
+fn filter_matches(f: &Value, data: &[u8]) -> bool {
+    if let Some(n) = f["dataSize"].as_u64() {
+        return data.len() as u64 == n;
+    }
+    let m = &f["memcmp"];
+    let (Some(off), Some(b)) = (m["offset"].as_u64(), m["bytes"].as_str()) else {
+        return false;
+    };
+    let bytes = if m["encoding"] == "base64" {
+        base64::engine::general_purpose::STANDARD.decode(b).ok()
+    } else {
+        bs58::decode(b).into_vec().ok()
+    };
+    let off = off as usize;
+    bytes.is_some_and(|b| data.get(off..off + b.len()) == Some(&b[..]))
 }
 
 async fn rpc(State(sh): State<Shared>, body: String) -> impl IntoResponse {
@@ -515,6 +574,29 @@ async fn rpc(State(sh): State<Shared>, body: String) -> impl IntoResponse {
                 .collect();
             json!({ "context": ctx, "value": v })
         }
+        // Accounts owned by a program that pass every filter, base64;
+        // `withContext` wraps them with the slot as a node does.
+        "getProgramAccounts" => {
+            let program = params[0].as_str().unwrap_or_default();
+            let filters = params[1]["filters"].as_array().cloned().unwrap_or_default();
+            let mut v: Vec<(String, Value)> = g
+                .accounts
+                .iter()
+                .filter(|(_, a)| a.owner == program)
+                .filter(|(_, a)| filters.iter().all(|f| filter_matches(f, &a.data)))
+                .map(|(k, a)| (k.clone(), account_json(a)))
+                .collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            let v: Vec<Value> = v
+                .into_iter()
+                .map(|(k, a)| json!({ "pubkey": k, "account": a }))
+                .collect();
+            if params[1]["withContext"] == json!(true) {
+                json!({ "context": ctx, "value": v })
+            } else {
+                json!(v)
+            }
+        }
         "getRecentPrioritizationFees" => json!([
             { "slot": slot - 1, "prioritizationFee": 1000 },
             { "slot": slot, "prioritizationFee": 50_000 },
@@ -529,11 +611,19 @@ async fn rpc(State(sh): State<Shared>, body: String) -> impl IntoResponse {
                 .cloned()
                 .unwrap_or_default()
         ),
-        "getTransaction" => params[0]
-            .as_str()
-            .and_then(|s| g.transactions.get(s))
-            .cloned()
-            .unwrap_or(Value::Null),
+        // As a node: a versioned transaction newer than the request's
+        // `maxSupportedTransactionVersion` (or any, without one) is refused.
+        "getTransaction" => {
+            let tx = params[0]
+                .as_str()
+                .and_then(|s| g.transactions.get(s))
+                .cloned()
+                .unwrap_or(Value::Null);
+            if let Some(e) = version_refusal(&tx, &params[1]) {
+                return axum::Json(json!({"jsonrpc": "2.0", "id": req["id"], "error": e}));
+            }
+            tx
+        }
         "sendTransaction" => {
             if let Some(e) = g.send_error.clone() {
                 return axum::Json(json!({"jsonrpc": "2.0", "id": req["id"],
@@ -743,4 +833,60 @@ async fn conn(mut sock: WebSocket, sh: Shared) {
         }
     }
     sh.inner.lock().unwrap().ws_open -= 1;
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    /// What mainnet answered on 20 Dec 2026 for a version-1 transaction
+    /// asked for with `maxSupportedTransactionVersion` 0.
+    #[test]
+    fn versions_newer_than_asked_for_are_refused_as_a_node_does() {
+        let v1 = crate::fixtures::v1_transaction();
+        let e = version_refusal(&v1, &json!({"maxSupportedTransactionVersion": 0})).unwrap();
+        assert_eq!(e["code"], -32015);
+        assert_eq!(
+            e["message"],
+            "Transaction version (1) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 1"
+        );
+        assert!(version_refusal(&v1, &json!({"encoding": "json"})).is_some());
+        assert!(version_refusal(&v1, &json!({"maxSupportedTransactionVersion": 1})).is_none());
+        let v0 = json!({"version": 0});
+        assert!(version_refusal(&v0, &json!({"maxSupportedTransactionVersion": 0})).is_none());
+        assert!(version_refusal(&v0, &Value::Null).is_some());
+        for found in [json!({"version": "legacy"}), json!({}), Value::Null] {
+            assert!(version_refusal(&found, &Value::Null).is_none());
+        }
+    }
+
+    /// The node over HTTP: refused below version 1, returned at 1.
+    #[tokio::test]
+    async fn the_fake_node_refuses_a_v1_transaction_asked_for_as_v0() {
+        let n = FakeSolana::start();
+        let sig = crate::fixtures::V1_SIGNATURE;
+        n.set_transaction(sig, crate::fixtures::v1_transaction());
+        let ask = |max: u8| {
+            let url = n.url.clone();
+            async move {
+                reqwest::Client::new()
+                    .post(url)
+                    .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "getTransaction",
+                        "params": [sig, {"encoding": "json", "maxSupportedTransactionVersion": max}]}))
+                    .send()
+                    .await
+                    .unwrap()
+                    .json::<Value>()
+                    .await
+                    .unwrap()
+            }
+        };
+        let r = ask(0).await;
+        assert_eq!(r["error"]["code"], -32015);
+        assert!(r["result"].is_null());
+        let r = ask(mb_types::MAX_TX_VERSION).await;
+        assert!(r.get("error").is_none());
+        assert_eq!(r["result"]["version"], 1);
+        assert_eq!(r["result"]["slot"], crate::fixtures::V1_SLOT);
+    }
 }

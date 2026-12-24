@@ -81,6 +81,57 @@ fn fake_signer(sock: &Path, key: Address, file: PathBuf) -> FakeSigner {
     FakeSigner { ops, _task: task }
 }
 
+/// A fake `mb-signer` closer to the real one in one way: it holds the
+/// mandate it read at start and reads the file again only on `reload`,
+/// which takes `slow` to answer (it reads the file once that has passed).
+fn slow_reload_signer(sock: &Path, key: Address, file: PathBuf, slow: Duration) -> FakeSigner {
+    let l = tokio::net::UnixListener::bind(sock).unwrap();
+    let ops: Arc<Mutex<Vec<String>>> = Default::default();
+    let seen = ops.clone();
+    let read = |file: &Path| {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|s| Mandate::from_json(&s).ok())
+            .unwrap_or_else(Mandate::c2_default)
+    };
+    let held = Arc::new(Mutex::new(read(&file)));
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok((s, _)) = l.accept().await else { return };
+            let (seen, file, held) = (seen.clone(), file.clone(), held.clone());
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut lines = BufReader::new(r).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let req: Value = serde_json::from_str(&line).unwrap();
+                    let op = req["op"].as_str().unwrap().to_string();
+                    seen.lock().unwrap().push(op.clone());
+                    let out = match op.as_str() {
+                        "pubkey" => json!({"ok": true, "pubkey": key.to_string()}),
+                        "mandate" => {
+                            let m = held.lock().unwrap().clone();
+                            json!({"ok": true, "mandate": m, "left": {"lamports": m.sol_out_per_window, "quote": {}}})
+                        }
+                        "reload" => {
+                            tokio::time::sleep(slow).await;
+                            let m = read(&file);
+                            *held.lock().unwrap() = m.clone();
+                            json!({"ok": true, "mandate": m})
+                        }
+                        _ => json!({"ok": false, "error": "unknown op"}),
+                    };
+                    let mut s = out.to_string();
+                    s.push('\n');
+                    if w.write_all(s.as_bytes()).await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    FakeSigner { ops, _task: task }
+}
+
 /// A Swig config account as Swig lays it out: the root role for `owner`
 /// (`All`) and, if given, the brain's role `brain_id` with `m`'s limits.
 fn config_bytes(owner: &Address, brain: Option<(u32, &Address, &Mandate)>) -> Vec<u8> {
@@ -858,6 +909,38 @@ async fn the_exit_reserve_goes_into_the_signers_mandate() {
     assert_eq!(again["written"], false);
 }
 
+/// The public view read while the signer reloads a new exit reserve isn't
+/// kept: once the change is made, the view shows the reloaded mandate, not
+/// the old one for another ten seconds (review F18 of the re-review).
+#[tokio::test]
+async fn the_view_after_an_owner_change_shows_the_reloaded_mandate() {
+    let t = setup(false).await;
+    let mut m = Mandate::c2_default();
+    m.session_key = Some(t.session);
+    m.exit_reserve_lamports = 60_000_000;
+    std::fs::write(&t.mandate_file, m.to_json()).unwrap();
+    let _signer = slow_reload_signer(
+        &t.dir.path().join("signer.sock"),
+        t.session,
+        t.mandate_file.clone(),
+        Duration::from_millis(800),
+    );
+    let reserve = |v: &Value| v["signer"]["mandate"]["exit_reserve_lamports"].as_u64();
+    assert_eq!(reserve(&t.get().await), Some(60_000_000));
+    let mandates = t.mandates.clone();
+    let change = tokio::spawn(async move { mandates.apply_exit_reserve(90_000_000).await });
+    // While the signer reloads, a reader sees (and may cache) the old one.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(reserve(&t.get().await), Some(60_000_000));
+    let r = change.await.unwrap();
+    assert_eq!(r["reloaded"], true, "{r}");
+    assert_eq!(
+        reserve(&t.get().await),
+        Some(90_000_000),
+        "the reloaded mandate, not a view cached before it"
+    );
+}
+
 /// The devnet run against a fake cluster: the signer's devnet Swig
 /// mandate, the faucet for the session key's fees, the round trip signed
 /// by the signer and confirmed, an expired transaction refused and
@@ -943,4 +1026,32 @@ async fn the_devnet_run_goes_through_the_live_path() {
     assert_eq!(v["pass"], false);
     assert_eq!(v["steps"][2]["step"], "wallet");
     assert_eq!(v["steps"][2]["pass"], false);
+}
+
+/// `GET /api/mandate` is public: its chain read is reused for a few seconds
+/// and shared by everyone asking at once; an owner action forgets it.
+#[tokio::test]
+async fn the_public_view_reads_the_chain_once_for_many_askers() {
+    let t = setup(true).await;
+    let config = Address::new_from_array([21; 32]).to_string();
+    let wallet = Address::new_from_array([22; 32]).to_string();
+    std::fs::create_dir_all(t.dir.path().join("mandate")).unwrap();
+    std::fs::write(
+        t.dir.path().join("mandate/devnet.json"),
+        json!({"schema": "mb-mandate-state/1", "config": config, "wallet": wallet}).to_string(),
+    )
+    .unwrap();
+    t.put_config(&config, None);
+    let reads = || t.sol.calls("getMultipleAccounts").len();
+    let before = reads();
+    let views = futures_util::future::join_all((0..20).map(|_| t.get())).await;
+    assert!(views.iter().all(|v| v["swig"]["config"] == config.as_str()));
+    assert_eq!(reads() - before, 1, "one chain read for twenty askers");
+    t.get().await;
+    assert_eq!(reads() - before, 1, "reused");
+    // An owner action (here a new exit reserve) forgets it.
+    t.mandates.apply_exit_reserve(70_000_000).await;
+    let n = reads();
+    t.get().await;
+    assert!(reads() > n, "read again after the owner's action");
 }

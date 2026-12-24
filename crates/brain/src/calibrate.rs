@@ -126,7 +126,7 @@ async fn calibrate(c: &Ctx, p: &PoolInfo) -> anyhow::Result<Option<PoolParams>> 
     {
         let params = json!([s, {
             "encoding": "json",
-            "maxSupportedTransactionVersion": 1,
+            "maxSupportedTransactionVersion": mb_types::MAX_TX_VERSION,
             "commitment": "confirmed",
         }]);
         let started = std::time::Instant::now();

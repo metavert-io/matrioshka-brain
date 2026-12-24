@@ -61,6 +61,11 @@ impl EvidenceStore {
         EvidenceStore { pg, dir }
     }
 
+    /// Where the blobs live (`path_for` under it).
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn path_for(dir: &Path, hash: &[u8; 32]) -> PathBuf {
         let h = hex32::encode(hash);
         dir.join(&h[0..2]).join(&h[2..4]).join(format!("{h}.zst"))
@@ -151,7 +156,8 @@ impl EvidenceStore {
     pub async fn recent(&self, limit: i64) -> anyhow::Result<Vec<EvidenceMeta>> {
         let rows: Vec<RecentRow> = sqlx::query_as(
             "SELECT hash, source, endpoint, params, status, fetched_at, latency_ms, bytes, stored_bytes, items
-             FROM evidence ORDER BY fetched_at DESC LIMIT $1",
+             FROM evidence WHERE NOT coalesce(params @> '{\"private\": true}', false)
+             ORDER BY fetched_at DESC LIMIT $1",
         )
         .bind(limit)
         .fetch_all(&self.pg)
