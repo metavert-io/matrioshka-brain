@@ -89,6 +89,7 @@ async fn main() -> anyhow::Result<()> {
     );
     match cg.key_usage().await {
         Ok((used, limit)) => tracing::info!(used, limit, spent_today = spent, "coingecko key"),
+        Err(_) if !cg.has_key() => {}
         Err(e) => tracing::warn!(error = %e, "coingecko key check failed"),
     }
 
@@ -98,6 +99,12 @@ async fn main() -> anyhow::Result<()> {
         started_at,
         ..Default::default()
     }));
+    note_missing_keys(
+        &mut status.write().unwrap(),
+        &mb_service::status::missing_keys(&|k| {
+            std::env::var(k).is_ok_and(|v| !v.trim().is_empty())
+        }),
+    );
     let reg = registry::Shared::new();
     let (api_tx, _) = broadcast::channel(4096);
     let (emit_tx, emit_rx) = mpsc::channel(65_536);
@@ -394,6 +401,11 @@ async fn main() -> anyhow::Result<()> {
     // Proof of foresight (8.3): records anchored on Solana, when on.
     {
         let network = cfg.anchor_network.name();
+        {
+            let mut st = status.write().unwrap();
+            st.anchor.pinned_key = cfg.anchor_pin.clone();
+            st.anchor.floor_lamports = cfg.anchor_min_lamports;
+        }
         match (cfg.anchor, cfg.anchor_rpc()) {
             (false, _) => anchor::off(&status, network, "off: MB_ANCHOR is not 1"),
             (true, None) => anchor::off(&status, network, cfg.anchor_rpc_missing()),
@@ -408,7 +420,12 @@ async fn main() -> anyhow::Result<()> {
                     mb_chain::SocketSigner::new(&cfg.signer_socket),
                     cfg.anchor_cu_price,
                 );
-                tokio::spawn(anchor::Job::new(chain, store.clone(), status.clone(), network).run());
+                tokio::spawn(
+                    anchor::Job::new(chain, store.clone(), status.clone(), network)
+                        .pinned(cfg.anchor_pin.clone())
+                        .floor(cfg.anchor_min_lamports)
+                        .run(),
+                );
             }
         }
     }
@@ -460,20 +477,22 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("HELIUS_API_KEY not set: no live Solana state");
         no_solana(&mut status.write().unwrap());
     }
-    streams.push(tokio::spawn(cgws::run(
-        cg.clone(),
-        store.clone(),
-        reg.clone(),
-        emit_tx.clone(),
-        status.clone(),
-        cgws::StreamLimits {
-            pools: cfg.ws_pools,
-            daily_credits: cfg.ws_daily_credits,
-            watched: watched.clone(),
-            watched_max: cfg.ws_watched_max,
-        },
-        shutdown_rx,
-    )));
+    if cg.has_key() {
+        streams.push(tokio::spawn(cgws::run(
+            cg.clone(),
+            store.clone(),
+            reg.clone(),
+            emit_tx.clone(),
+            status.clone(),
+            cgws::StreamLimits {
+                pools: cfg.ws_pools,
+                daily_credits: cfg.ws_daily_credits,
+                watched: watched.clone(),
+                watched_max: cfg.ws_watched_max,
+            },
+            shutdown_rx,
+        )));
+    }
     tokio::spawn(helius_usage::run(helius_usage::Ctx {
         store: store.clone(),
         status: status.clone(),
@@ -562,6 +581,13 @@ async fn main() -> anyhow::Result<()> {
             },
         ));
     }
+    mb_service::community::spawn_jobs(&svc);
+    mb_service::community::spawn_live(
+        &svc,
+        cfg.helius_http().map(helius_rpc),
+        cfg.helius_ws(),
+        helius_meter.clone(),
+    );
     let app = mb_service::http::router(svc, cfg.web_dir.clone());
     let listener = tokio::net::TcpListener::bind(cfg.api_addr)
         .await
@@ -634,6 +660,26 @@ fn no_solana(s: &mut mb_service::status::Status) {
     }
 }
 
+/// Every key that isn't set, once in the log and in `Status::limits`, with
+/// what it would turn on (Solana's line is [`no_solana`]'s, which knows what
+/// the brain does without it).
+fn note_missing_keys(s: &mut Status, missing: &[mb_service::status::MissingKey]) {
+    for m in missing {
+        tracing::info!(key = m.key, "not set; it turns on: {}", m.what);
+        match m.key {
+            "HELIUS_API_KEY" => continue,
+            "COINGECKO_API_KEY" => {
+                for feed in ["coingecko_rest", "coingecko_ws"] {
+                    s.set_feed(feed, "idle", mb_service::status::NEEDS_COINGECKO);
+                }
+            }
+            _ => {}
+        }
+        s.limits
+            .push(format!("{} isn't set. It turns on: {}", m.key, m.what));
+    }
+}
+
 /// A governor that carries on from today's spend in the ledger: the total,
 /// and the stream's share of it (so `/api/status` stays right after a
 /// restart; the stream's own cut-off reads the ledger itself).
@@ -670,6 +716,36 @@ mod no_solana_tests {
         assert!(s.limits[0].contains("screening"));
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json["limits"][0], s.limits[0].as_str());
+    }
+}
+
+#[cfg(test)]
+mod missing_key_tests {
+    use mb_service::status::{Status, missing_keys};
+
+    #[test]
+    fn every_missing_key_says_what_it_turns_on() {
+        let names = |set: &[&str]| -> Vec<&str> {
+            missing_keys(&|k| set.contains(&k))
+                .iter()
+                .map(|m| m.key)
+                .collect()
+        };
+        let all = [
+            "COINGECKO_API_KEY",
+            "HELIUS_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "MB_OWNER_TOKEN",
+        ];
+        assert_eq!(names(&[]), all);
+        assert!(names(&all).is_empty());
+        assert!(!names(&["MB_SOLANA_RPC_URL"]).contains(&"HELIUS_API_KEY"));
+        let mut s = Status::default();
+        super::note_missing_keys(&mut s, &missing_keys(&|_| false));
+        assert_eq!(s.feeds["coingecko_rest"].state, "idle");
+        assert!(s.feeds["coingecko_ws"].detail.contains("COINGECKO_API_KEY"));
+        assert_eq!(s.limits.len(), 3, "Solana's line is no_solana's");
+        assert!(s.limits.iter().all(|l| l.contains("turns on")));
     }
 }
 

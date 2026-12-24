@@ -2,23 +2,89 @@
 #
 #   docker compose up --build      the whole brain: the database and the app
 #                                  (engine, brain, API and web app) on
-#                                  http://127.0.0.1:4361. Keys come from .env
-#                                  (copy .env.example).
+#                                  http://127.0.0.1:4361. No .env is needed to
+#                                  start; keys go in one (copy .env.example).
 #   scripts/dev.sh                 development: starts only `db` here and runs
 #                                  the engine and the brain from source.
 services:
+  # Runs once before the rest: the database's password and the owner's token,
+  # each in a file in the mb-secrets volume.
+  # - A value set in .env is used as it is.
+  # - One that isn't set keeps what an earlier start stored.
+  # - On the first start with neither, it is made up here (256 random bits).
+  # A database made before with a password this can't know (an older clone
+  # whose .env no longer has it) stops the start with what to do, rather than
+  # locking the brain out of its own data. No value is ever printed.
+  # The script is written here, not mounted: a Docker in a virtual machine may
+  # not see this folder.
+  secrets:
+    image: timescale/timescaledb:2.32.2-pg18
+    network_mode: none
+    environment:
+      MB_DB_PASSWORD: ${MB_DB_PASSWORD:-}
+      MB_OWNER_TOKEN: ${MB_OWNER_TOKEN:-}
+    volumes:
+      - mb-secrets:/secrets
+      - mb-db:/db:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        dir=/secrets
+        db=/db
+        umask 077
+
+        random() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+        # Written whole or not at all.
+        store() {
+          printf '%s\n' "$$2" > "$$dir/.$$1.tmp"
+          # The database reads its password as the user postgres.
+          chown postgres "$$dir/.$$1.tmp" 2> /dev/null || true
+          mv "$$dir/.$$1.tmp" "$$dir/$$1"
+        }
+
+        chmod 755 "$$dir"
+        made=''
+        if [ -n "$${MB_DB_PASSWORD:-}" ]; then
+          store db_password "$$MB_DB_PASSWORD"
+        elif [ ! -s "$$dir/db_password" ]; then
+          if [ -n "$$(find "$$db" -maxdepth 4 -name PG_VERSION 2> /dev/null | head -n 1)" ]; then
+            echo "The database in the mb-db volume already has a password. Put it in .env as MB_DB_PASSWORD (the one you started it with), then start again." >&2
+            exit 1
+          fi
+          store db_password "$$(random)"
+          made='the database password'
+        fi
+        if [ -n "$${MB_OWNER_TOKEN:-}" ]; then
+          store owner_token "$$MB_OWNER_TOKEN"
+        elif [ ! -s "$$dir/owner_token" ]; then
+          store owner_token "$$(random)"
+          made="$${made:+$$made and }the owner's token"
+        fi
+        if [ -n "$$made" ]; then
+          echo "Made $$made for you. They are kept in the Docker volume mb-secrets, not in this log."
+          echo "You don't need them on this computer. To use the owner's token elsewhere: docker compose exec app cat /secrets/owner_token"
+        fi
+    command: []
+    restart: "no"
+
   db:
     image: timescale/timescaledb:2.32.2-pg18
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: mb
       POSTGRES_DB: matrioshka
-      POSTGRES_PASSWORD: ${MB_DB_PASSWORD:?set MB_DB_PASSWORD in .env (see .env.example)}
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
       TIMESCALEDB_TELEMETRY: "off"
     command: ["postgres", "-c", "shared_buffers=1GB", "-c", "max_connections=100", "-c", "timescaledb.telemetry_level=off"]
     ports:
       - "127.0.0.1:${MB_DB_PORT:-5440}:5432"
     volumes:
       - mb-db:/var/lib/postgresql
+      - mb-secrets:/secrets:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mb -d matrioshka"]
       interval: 2s
@@ -38,11 +104,36 @@ services:
         condition: service_healthy
     environment:
       MB_DB_HOST: db
-      MB_DB_PASSWORD: ${MB_DB_PASSWORD:?set MB_DB_PASSWORD in .env (see .env.example)}
+      MB_DB_PASSWORD_FILE: /secrets/db_password
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
       HELIUS_API_KEY: ${HELIUS_API_KEY:-}
       MB_OWNER_TOKEN: ${MB_OWNER_TOKEN:-}
+      MB_OWNER_TOKEN_FILE: /secrets/owner_token
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Who may use it. With no community token this is your own copy: open to
+      # this computer's browser with no login (MB_OPEN=local; the port below
+      # is published on 127.0.0.1 only), read-only to anyone else.
+      MB_OPEN: ${MB_OPEN:-local}
+      MB_COMMUNITY_DOMAIN: ${MB_COMMUNITY_DOMAIN:-localhost:${MB_APP_PORT:-4361}}
+      # A community's token and badge (.env.example); empty = your own copy.
+      MB_COMMUNITY_ALIASES: ${MB_COMMUNITY_ALIASES:-}
+      MB_COMMUNITY_REDIRECT: ${MB_COMMUNITY_REDIRECT:-}
+      MB_COMMUNITY_MINT: ${MB_COMMUNITY_MINT:-}
+      MB_COMMUNITY_SYMBOL: ${MB_COMMUNITY_SYMBOL:-}
+      MB_COMMUNITY_NAME: ${MB_COMMUNITY_NAME:-}
+      MB_COMMUNITY_NETWORK: ${MB_COMMUNITY_NETWORK:-}
+      MB_COMMUNITY_POOLS: ${MB_COMMUNITY_POOLS:-}
+      MB_COMMUNITY_TREASURY: ${MB_COMMUNITY_TREASURY:-}
+      MB_COMMUNITY_EXCLUDE: ${MB_COMMUNITY_EXCLUDE:-}
+      MB_COMMUNITY_RPC_URL: ${MB_COMMUNITY_RPC_URL:-}
+      MB_COMMUNITY_BADGE_MINT: ${MB_COMMUNITY_BADGE_MINT:-}
+      MB_COMMUNITY_BADGE_KEY: ${MB_COMMUNITY_BADGE_KEY:-}
+      MB_COMMUNITY_BADGE_NAME: ${MB_COMMUNITY_BADGE_NAME:-}
+      MB_COMMUNITY_BADGE_SYMBOL: ${MB_COMMUNITY_BADGE_SYMBOL:-}
+      MB_COMMUNITY_BADGE_URI: ${MB_COMMUNITY_BADGE_URI:-}
+      MB_COMMUNITY_BADGE_IMAGE: ${MB_COMMUNITY_BADGE_IMAGE:-}
+      MB_COMMUNITY_BADGE_PRICE: ${MB_COMMUNITY_BADGE_PRICE:-}
+      MB_COMMUNITY_BADGE_SUPPLY: ${MB_COMMUNITY_BADGE_SUPPLY:-}
       # Spending limits (empty = the defaults in .env.example).
       MB_CG_RPM: ${MB_CG_RPM:-}
       MB_CG_DAILY_CREDITS: ${MB_CG_DAILY_CREDITS:-}
@@ -62,6 +153,7 @@ services:
       - "127.0.0.1:${MB_APP_PORT:-4361}:8080"
     volumes:
       - mb-data:/data
+      - mb-secrets:/secrets:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health > /dev/null"]
       interval: 5s
@@ -73,3 +165,4 @@ services:
 volumes:
   mb-db:
   mb-data:
+  mb-secrets:

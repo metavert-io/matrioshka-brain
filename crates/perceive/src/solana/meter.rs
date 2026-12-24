@@ -4,7 +4,9 @@
 //! minute and stored, so usage survives restarts.
 //!
 //! Helius bills (docs, Dec 2026): 1 credit per RPC call, 10 for
-//! `getProgramAccounts`; 2 credits per 0.1 MB of uncompressed WebSocket data
+//! `getProgramAccounts` and its own `getTransfersByAddress` (flat) and
+//! `getTransactionsForAddress` (10 at least; 10 per 100 full transactions
+//! returned, so a full page of more than 100 is under-counted here); 2 credits per 0.1 MB of uncompressed WebSocket data
 //! streamed; 1 credit per WebSocket connection opened. A request refused with
 //! 429 ("max usage reached") is not counted. These are the brain's own counts;
 //! the provider's dashboard is the bill.
@@ -20,7 +22,7 @@ pub const WS_CREDITS_PER_CONNECT: f64 = 1.0;
 /// Credits one RPC call of `method` costs.
 pub fn rpc_credits(method: &str) -> u64 {
     match method {
-        "getProgramAccounts" => 10,
+        "getProgramAccounts" | "getTransfersByAddress" | "getTransactionsForAddress" => 10,
         _ => 1,
     }
 }
@@ -106,6 +108,8 @@ mod tests {
     fn credits_follow_the_published_rates() {
         assert_eq!(rpc_credits("getMultipleAccounts"), 1);
         assert_eq!(rpc_credits("getProgramAccounts"), 10);
+        assert_eq!(rpc_credits("getTransfersByAddress"), 10);
+        assert_eq!(rpc_credits("getTransactionsForAddress"), 10);
         // 1 MB streamed = 10 units of 0.1 MB = 20 credits, plus 1 per connection.
         assert!((ws_credits(1_000_000, 0) - 20.0).abs() < 1e-9);
         assert!((ws_credits(1_000_000, 2) - 22.0).abs() < 1e-9);

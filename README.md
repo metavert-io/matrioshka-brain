@@ -10,22 +10,41 @@ A Matrioshka brain is a star-sized computer: nested shells around a sun, each ru
 
 **Live:** https://matrioshka.metavert.io
 
-<!-- screenshots -->
-<!-- 2–4 screenshots go here: the System view, an agenda item with its memo, the Execution view, the Live view's mandate panel. -->
+## What it does
 
-## Quick start (Docker Compose)
+- **Watches the market.** It picks which pools to follow, screens them, and shows every coin that graduates from pump.fun with its first checks seconds later.
+- **Wallet Forensics.** A bubble map of a coin's early buyers: who funded or paid whom, and which wallets trade alike. A whole-life report answers five questions about a coin, from circular trading to whether its pool can be emptied. Every finding lists the transactions behind it and what else could explain it. The rules are in [docs/ownership-2.md](docs/ownership-2.md) and [docs/forensics-validation.md](docs/forensics-validation.md).
+- **Ownership maps.** Who really holds a token, from Solana's own records: [docs/ownership-1.md](docs/ownership-1.md).
+- **Narratives.** What coins are about, how many people take part, and which trends outside crypto came first.
+- **Ask the Brain.** Questions in plain words, answered from the brain's own data with its sources.
+- **Tests ideas on paper.** Strategies, policies and trained models run on live data with pessimistic fills, and are measured before anything else happens.
+- **Proof of Foresight.** What the brain records can be committed to Solana before the outcome is known, and checked by anyone.
 
-Needs Docker with Compose and BuildKit (Docker Desktop has both; elsewhere, the `docker-compose` and `docker-buildx` plugins) and a CoinGecko API key. The brain calls CoinGecko's Pro API, so the key must be from a paid plan ([plans](https://www.coingecko.com/en/api/pricing); the key is on your developer dashboard). A Helius key for Solana is optional.
+There are two ways to run it. **Your own copy** has no token and no sign-in: everything is open to you, on your computer. **A community's** brain has a token: its holders sign in with their wallets, stake, vote on what it researches and ask it questions. One setting, `MB_COMMUNITY_MINT`, makes the difference.
+
+## Run your own copy (Docker Compose)
+
+Needs Docker with Compose and BuildKit (Docker Desktop has both; elsewhere, the `docker-compose` and `docker-buildx` plugins).
 
 ```bash
 git clone https://github.com/metavert-io/matrioshka-brain && cd matrioshka-brain
-cp .env.example .env
-# In .env: set COINGECKO_API_KEY, pick any MB_DB_PASSWORD, and set
-# MB_OWNER_TOKEN to a long random string (e.g. `openssl rand -hex 32`).
+cp .env.example .env      # add the keys you have; none is needed to start
 docker compose up --build
 ```
 
-The first build compiles the Rust workspace: about half an hour (27 minutes on 8 cores in our check); later builds reuse its cache. Then open **http://127.0.0.1:4361**. The System view shows the feeds filling in: the universe is chosen within a minute or two, bars and trades follow. The database and the app's data live in two Docker volumes (`mb-db`, `mb-data`), and everything is published on 127.0.0.1 only.
+It starts with no keys at all, and says what each missing one would turn on:
+
+| Key | Turns on |
+|---|---|
+| `COINGECKO_API_KEY` | Market data: which coins and pools to follow, prices, trades, candles. Nearly everything starts here. The brain calls CoinGecko's Pro API, so the key must be from a paid plan ([plans](https://www.coingecko.com/en/api/pricing)) |
+| `HELIUS_API_KEY` | Reading Solana itself: live pool reserves, graduations, coin checks, Wallet Forensics, ownership maps ([Helius](https://dashboard.helius.dev)) |
+| `ANTHROPIC_API_KEY` | What a model writes: Ask the Brain, the built-in chat, research memos |
+
+The database's password and the owner's token are made up on the first start and kept in the Docker volume `mb-secrets` (never in the log). On this computer you don't need either. If you started an earlier version with an `MB_DB_PASSWORD` of your own, leave it in `.env`: `git pull` and `docker compose up --build` upgrade it in place.
+
+**Who may use it.** Opened at `localhost` or `127.0.0.1`, you are its owner: Ask, Wallet Forensics, the strategy lab, watchlists and developer keys all work with no login, limited only by the daily budgets you set. Published under any other name, visitors can read it, and whatever spends your keys or changes something needs the owner's token (`docker compose exec app cat /secrets/owner_token`, entered on the Live page). `MB_OPEN=1` opens it to everyone who can reach it; `MB_OPEN=0` always asks for the token. Live trading, approvals, policies and settings ask for the owner's token in every case.
+
+The first build compiles the Rust workspace: about half an hour (27 minutes on 8 cores in our check); later builds reuse its cache. Then open **http://127.0.0.1:4361**. The System view shows the feeds filling in: the universe is chosen within a minute or two, bars and trades follow. The database and the app's data live in Docker volumes (`mb-db`, `mb-data`), and everything is published on 127.0.0.1 only.
 
 Without `HELIUS_API_KEY`, everything from CoinGecko works, and the parts that read Solana are off and say so: the System view's Solana feeds read "needs a Solana RPC key", `/api/status` lists what is off under `limits`, and the screen marks the LP check "not checked" instead of failing pools silently.
 
@@ -38,6 +57,25 @@ docker compose exec app mb keys create claude --scope propose   # an agent key (
 ```
 
 `docker compose down` stops it; `docker compose down -v` also deletes its data.
+
+## Run a community's brain
+
+Set the token in `.env` (or your host's settings), and the site's name:
+
+```bash
+MB_COMMUNITY_MINT=<the token's mint>
+MB_COMMUNITY_SYMBOL=ACORN            # how the site writes it
+MB_COMMUNITY_NAME=Acorn
+MB_COMMUNITY_POOLS=7:<pool>,30:<pool>,90:<pool>   # Streamflow staking pools, by days
+MB_COMMUNITY_TREASURY=<a wallet>     # published; its stakes never count
+MB_COMMUNITY_DOMAIN=brain.example.com
+```
+
+Holders then sign in with their wallets, and each feature's minimum is an owner setting (`mb settings`). A badge for early holders appears only when it is configured too (`MB_COMMUNITY_BADGE_*` in `.env.example`: its mint, name, picture, price and supply).
+
+**More than one name.** `MB_COMMUNITY_ALIASES=old.example.com` makes the site work under other names as well: pages, the API, MCP, streams and signing in. With `MB_COMMUNITY_REDIRECT=temporary` (or `permanent`) a page opened under one of them moves to the same page on the main name; the API, MCP and files keep answering where they are asked, so old links and scripts go on working.
+
+The live site at https://matrioshka.metavert.io is one of these.
 
 ## Use it from Claude Code
 

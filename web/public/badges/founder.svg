@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Matrioshka Founder Badge: a brain in a medallion">
+  <defs>
+    <radialGradient id="disc" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#2a2622"/>
+      <stop offset="100%" stop-color="#141311"/>
+    </radialGradient>
+    <radialGradient id="core" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d97706" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="512.0" cy="512.0" r="500" fill="#d97706"/>
+  <circle cx="512.0" cy="512.0" r="484" fill="url(#disc)"/>
+  <circle cx="512.0" cy="512.0" r="462" fill="none" stroke="#d97706" stroke-width="6" stroke-dasharray="3 15" stroke-linecap="round"/>
+  <circle cx="512.0" cy="512.0" r="440" fill="none" stroke="#d97706" stroke-width="3" stroke-dasharray="1000 0" opacity="0.55"/>
+  <path id="t4944" d="M 143.6 377.9 A 392 392 0 0 1 880.4 377.9" fill="none"/><text font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="54" letter-spacing="10" fill="#f3ede2" text-anchor="middle"><textPath href="#t4944" startOffset="50%">MATRIOSHKA-BRAIN</textPath></text>
+  <path id="t6421" d="M 190.9 736.8 A 392 392 0 0 0 833.1 736.8" fill="none"/><text font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="64" letter-spacing="22" fill="#f59e0b" text-anchor="middle"><textPath href="#t6421" startOffset="50%">FOUNDER</textPath></text>
+  <g transform="translate(0 -6)">
+    <circle cx="512.0" cy="508" r="250" fill="url(#glow)"/>
+    <g transform="" fill="none" stroke="#f3ede2" stroke-linecap="round" stroke-linejoin="round"><path d="M 498 292 C 452 250 372 256 350 318 C 290 318 254 372 270 430 C 222 458 214 540 262 574 C 240 636 284 698 348 700 C 372 752 452 766 498 724 Z" stroke-width="22"/><g stroke-width="16"><path d="M 498 360 C 462 346 420 356 404 392"/><path d="M 350 318 C 352 350 372 372 404 380"/><path d="M 270 430 C 304 420 338 434 350 462"/><path d="M 420 452 C 452 444 480 456 498 476"/><path d="M 262 574 C 300 584 336 566 350 536"/><path d="M 404 520 C 400 556 420 588 456 596"/><path d="M 348 700 C 356 664 388 640 424 646"/><path d="M 498 610 C 474 628 466 660 476 690"/></g></g>
+    <g transform="translate(1024 0) scale(-1 1)" fill="none" stroke="#f3ede2" stroke-linecap="round" stroke-linejoin="round"><path d="M 498 292 C 452 250 372 256 350 318 C 290 318 254 372 270 430 C 222 458 214 540 262 574 C 240 636 284 698 348 700 C 372 752 452 766 498 724 Z" stroke-width="22"/><g stroke-width="16"><path d="M 498 360 C 462 346 420 356 404 392"/><path d="M 350 318 C 352 350 372 372 404 380"/><path d="M 270 430 C 304 420 338 434 350 462"/><path d="M 420 452 C 452 444 480 456 498 476"/><path d="M 262 574 C 300 584 336 566 350 536"/><path d="M 404 520 C 400 556 420 588 456 596"/><path d="M 348 700 C 356 664 388 640 424 646"/><path d="M 498 610 C 474 628 466 660 476 690"/></g></g>
+    <circle cx="512.0" cy="508" r="46" fill="url(#core)"/>
+    <circle cx="512.0" cy="508" r="46" fill="none" stroke="#141311" stroke-width="10"/>
+  </g>
+  <g fill="#f59e0b">
+    <circle cx="123.4" cy="563.2" r="9"/>
+    <circle cx="900.6" cy="563.2" r="9"/>
+  </g>
+</svg>

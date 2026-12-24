@@ -9,8 +9,10 @@
 # the database is that server instead (port MB_DB_HOST_PORT, default 5432;
 # user mb, database matrioshka, password MB_DB_PASSWORD) and none starts here.
 #
-# Needs: MB_DB_PASSWORD, COINGECKO_API_KEY; optional HELIUS_API_KEY,
-# MB_OWNER_TOKEN and the MB_* settings in .env.example.
+# Needs: MB_DB_PASSWORD, or MB_DB_PASSWORD_FILE naming a file that holds it
+# (Compose: the one its `secrets` service made); MB_OWNER_TOKEN_FILE likewise
+# for the owner's token. Every other key is optional: the brain starts
+# without them and says what each would turn on (.env.example).
 #
 # With MB_SIGNER_KEY set, mb-signer starts first (its socket, mandate and
 # journal under $MB_DATA_DIR) and the key is removed from the environment
@@ -19,8 +21,10 @@
 # engine runs live (MB_LIVE=1) or the owner asks for the devnet run.
 # MB_ANCHOR_KEY (the anchor key, Phase 8) goes to the signer the same way
 # and is removed with it; there is no Keychain in the container, so the
-# signer's Keychain lookup for it is off. Without MB_SIGNER_KEY the signer
-# doesn't start, so an MB_ANCHOR_KEY alone anchors nothing (said at start).
+# signer's Keychain lookup for it is off. With MB_ANCHOR_KEY alone (no
+# MB_SIGNER_KEY) the signer starts anchor-only (MB_SIGNER_ANCHOR_ONLY=1):
+# it holds the anchor key and no session key, so it signs anchors and
+# nothing that could trade (the community edition seals this way).
 
 # Percent-encodes $1 for a URL (RFC 3986: only unreserved characters kept;
 # bytes, so UTF-8 comes out as its bytes), so a password with @ / : % etc.
@@ -50,9 +54,11 @@ db_url() {
 }
 
 # Starts mb-signer ($MB_SIGNER_BIN, default mb-signer) when MB_SIGNER_KEY is
-# set, handing it MB_SIGNER_KEY and MB_ANCHOR_KEY, and waits for its socket
-# ($MB_SIGNER_SOCKET); SIGNER is its pid, or empty. Then removes both keys
-# from this shell, so nothing started after it (engine, brain) sees them.
+# set, handing it MB_SIGNER_KEY and MB_ANCHOR_KEY; with MB_ANCHOR_KEY alone,
+# starts it anchor-only (MB_SIGNER_ANCHOR_ONLY=1, no session key). Waits for
+# its socket ($MB_SIGNER_SOCKET); SIGNER is its pid, or empty. Then removes
+# both keys from this shell, so nothing started after it (engine, brain)
+# sees them.
 start_signer() {
   SIGNER=
   if [ -n "${MB_SIGNER_KEY:-}" ]; then
@@ -62,9 +68,24 @@ start_signer() {
     SIGNER=$!
     for _ in $(seq 1 50); do [ -S "$MB_SIGNER_SOCKET" ] && break; sleep 0.2; done
   elif [ -n "${MB_ANCHOR_KEY:-}" ]; then
-    echo "MB_ANCHOR_KEY is set but MB_SIGNER_KEY isn't: the signer doesn't start, so nothing is anchored" >&2
+    echo "MB_ANCHOR_KEY without MB_SIGNER_KEY: the signer starts anchor-only (no session key; it signs anchors and nothing else)" >&2
+    rm -f "$MB_SIGNER_SOCKET"
+    env -u MB_SIGNER_KEY MB_SIGNER_ANCHOR_ONLY=1 MB_ANCHOR_KEY="$MB_ANCHOR_KEY" \
+      MB_ANCHOR_KEYSTORE=none "${MB_SIGNER_BIN:-mb-signer}" &
+    SIGNER=$!
+    for _ in $(seq 1 50); do [ -S "$MB_SIGNER_SOCKET" ] && break; sleep 0.2; done
   fi
   unset MB_SIGNER_KEY MB_ANCHOR_KEY
+}
+
+# Sets the variable $1 from the file ${1}_FILE names, when the variable is
+# empty and the file can be read. Prints nothing.
+from_file() {
+  local file_var="${1}_FILE" v=
+  if [ -z "${!1:-}" ] && [ -n "${!file_var:-}" ] && [ -r "${!file_var}" ]; then
+    IFS= read -r v < "${!file_var}" || true
+    export "$1=$v"
+  fi
 }
 
 # Sourced (scripts/test_container_start.sh): only the functions above.
@@ -73,8 +94,9 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
 fi
 
 set -euo pipefail
+from_file MB_DB_PASSWORD
+from_file MB_OWNER_TOKEN
 : "${MB_DB_PASSWORD:?set MB_DB_PASSWORD}"
-: "${COINGECKO_API_KEY:?set COINGECKO_API_KEY}"
 PGDATA="${PGDATA:-/data/pg}"
 MB_DATA_DIR="${MB_DATA_DIR:-/data/mb}"
 as_pg() { setpriv --reuid=postgres --regid=postgres --init-groups -- "$@"; }

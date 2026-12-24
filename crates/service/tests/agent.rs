@@ -674,7 +674,16 @@ async fn mcp_speaks_the_protocol_and_matches_the_http_api() {
         .json()
         .await
         .unwrap();
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 4);
+    // The four verbs, then the maps and Wallet Forensics (with no token
+    // configured this is someone's own copy, which has them all).
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names[..4], ["status", "find", "describe", "run"]);
+    assert!(names.contains(&"wallets") && names.len() <= 8, "{names:?}");
     // Unknown methods are JSON-RPC errors; tool failures are tool results.
     let e: Value = rpc(json!({"jsonrpc": "2.0", "id": 3, "method": "nope"}))
         .await

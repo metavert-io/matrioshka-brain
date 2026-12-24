@@ -1,0 +1,374 @@
+{
+ "what": "community_graduations joined with community_looks for three graduates of 19 Dec 2026 (production rows, mainnet)",
+ "rows": [
+  {
+   "pool": "51BDEhaTxfvqtQRyT3cVrJfRyDLZQgNEQqEggD8o4eXp",
+   "mint": "31Y7i844YXjtiSkMz74NubPHTcfVVFLXSCStbhvvpump",
+   "graduated_at": "2026-12-19 02:17:18+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "VguWa8tojvXF1JaPfKEUzDQ9JEpoxewLW3U5b2waHLo",
+   "quote_vault": "AuD6hDvFdvv8jqoSkQbd1R3ri7rjsytaZLfQ5nBxkBkF",
+   "stage": "15m",
+   "at": "2026-12-19 02:32:27.205938+00",
+   "facts": {
+    "sol": 5068.04,
+    "supply": "999987973680689",
+    "trades": 49,
+    "minutes": 15,
+    "sol_usd": 59.45,
+    "base_raw": "3464502606227",
+    "top1_pct": 0.0,
+    "sol_start": 84.99,
+    "top10_pct": 0.5,
+    "trades_h1": 49,
+    "reserve_usd": 602549.0,
+    "trades_more": false,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "872b6e1cfdee926055fac439fad2103c36b5fa0ae7874f576934f3f70e8ed818",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "8513436f9c9981a2b0f350522189a95445cde0e8c98b1b27abff7dc661de4b3b",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "fc2d1a0dbdd133895e363c790fe5f151ec9c9681b30ac4e300727df473556cc5",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "51BDEhaTxfvqtQRyT3cVrJfRyDLZQgNEQqEggD8o4eXp",
+   "mint": "31Y7i844YXjtiSkMz74NubPHTcfVVFLXSCStbhvvpump",
+   "graduated_at": "2026-12-19 02:17:18+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "VguWa8tojvXF1JaPfKEUzDQ9JEpoxewLW3U5b2waHLo",
+   "quote_vault": "AuD6hDvFdvv8jqoSkQbd1R3ri7rjsytaZLfQ5nBxkBkF",
+   "stage": "1h",
+   "at": "2026-12-19 03:17:28.107956+00",
+   "facts": {
+    "sol": 0.46,
+    "supply": "999987973680689",
+    "trades": 999,
+    "minutes": 60,
+    "sol_usd": 59.37,
+    "base_raw": "985063948640692",
+    "top1_pct": 1.4,
+    "sol_start": 84.99,
+    "top10_pct": 1.5,
+    "trades_h1": 999,
+    "reserve_usd": 54.0,
+    "trades_more": true,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "b61d53a8dc5aff9ce27a524abaa01db34791bef7026bfc58fe258441fcfaa9e0",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "c0a43e20e4c5461c8a22812a71b2773e3fcda2b1dc93471a9677976aedd3f82a",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "171d36812406fb89851efc03eb83eecb2054059ab9b5f327036f817d86b838bc",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "51BDEhaTxfvqtQRyT3cVrJfRyDLZQgNEQqEggD8o4eXp",
+   "mint": "31Y7i844YXjtiSkMz74NubPHTcfVVFLXSCStbhvvpump",
+   "graduated_at": "2026-12-19 02:17:18+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "VguWa8tojvXF1JaPfKEUzDQ9JEpoxewLW3U5b2waHLo",
+   "quote_vault": "AuD6hDvFdvv8jqoSkQbd1R3ri7rjsytaZLfQ5nBxkBkF",
+   "stage": "6h",
+   "at": "2026-12-19 08:17:28.160045+00",
+   "facts": {
+    "sol": 0.46,
+    "supply": "999987973680689",
+    "trades": 999,
+    "minutes": 360,
+    "sol_usd": 60.32,
+    "base_raw": "985063948640692",
+    "top1_pct": 1.4,
+    "sol_start": 84.99,
+    "top10_pct": 1.5,
+    "trades_h1": 0,
+    "reserve_usd": 55.0,
+    "trades_more": true,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "9216b7223851fa4828ebb73fcbbc136558b524e01babd9b967c5d7ef4f26cd43",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "623575334cbb315486ceda1730d7211563cbb145fea8e2ce8f05bbb46e6905f4",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "299eeaba6b300cae1c8b0d178a9590917c5654087e6b7e7ae46adca171bbc44f",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "2X6EqgPu83k77Phq57NmKcsgjqMnAn3Rbqxa1mBb1HUm",
+   "mint": "EDyXAMp9qZGSJqbGy8pC42zeDjBVXx93QeMkerEhpump",
+   "graduated_at": "2026-12-19 03:16:00+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "9t8rZ6bK5Hmgpk33kRL3ey2wKdGp5JJSgBX3vcB5JYKH",
+   "quote_vault": "5u5yGtmNWsQ42393kUNtyUkakhyxzc3hopQfjQAdBx86",
+   "stage": "15m",
+   "at": "2026-12-19 03:31:13.109637+00",
+   "facts": {
+    "sol": 5066.28,
+    "supply": "999987974147307",
+    "trades": 54,
+    "minutes": 15,
+    "sol_usd": 59.46,
+    "base_raw": "3465699637795",
+    "top1_pct": 99.7,
+    "sol_start": 84.99,
+    "top10_pct": 99.7,
+    "trades_h1": 54,
+    "reserve_usd": 602527.0,
+    "trades_more": false,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "c04eeb32fc7f70490c72575f6a8ad26da20e82932d6efd9be1890e2932005331",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "9e59c9cea319ad546514384f78a4ab966e394947fccae7b7d44930cde8741377",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "2772b46ef7e9a9f4813795d69152d5144a9919ed2a404263af49635965a44f1e",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "2X6EqgPu83k77Phq57NmKcsgjqMnAn3Rbqxa1mBb1HUm",
+   "mint": "EDyXAMp9qZGSJqbGy8pC42zeDjBVXx93QeMkerEhpump",
+   "graduated_at": "2026-12-19 03:16:00+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "9t8rZ6bK5Hmgpk33kRL3ey2wKdGp5JJSgBX3vcB5JYKH",
+   "quote_vault": "5u5yGtmNWsQ42393kUNtyUkakhyxzc3hopQfjQAdBx86",
+   "stage": "1h",
+   "at": "2026-12-19 04:16:13.117542+00",
+   "facts": {
+    "sol": 5066.27,
+    "supply": "999987974147307",
+    "trades": 56,
+    "minutes": 60,
+    "sol_usd": 59.74,
+    "base_raw": "3465700317448",
+    "top1_pct": 99.7,
+    "sol_start": 84.99,
+    "top10_pct": 99.7,
+    "trades_h1": 43,
+    "reserve_usd": 605300.0,
+    "trades_more": false,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "9e04cfedbd351fab0438ab401881cac091864fbed5150fa0d22c73009950a080",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "ef527c0f7d351c023b2bc02eb293999863470edffdd7cef1241e757a855a6b11",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "1f77dab786a25023d05fdeb36322aab8c2f30954a49832c1f31cbb9ec640f2e6",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "2X6EqgPu83k77Phq57NmKcsgjqMnAn3Rbqxa1mBb1HUm",
+   "mint": "EDyXAMp9qZGSJqbGy8pC42zeDjBVXx93QeMkerEhpump",
+   "graduated_at": "2026-12-19 03:16:00+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "9t8rZ6bK5Hmgpk33kRL3ey2wKdGp5JJSgBX3vcB5JYKH",
+   "quote_vault": "5u5yGtmNWsQ42393kUNtyUkakhyxzc3hopQfjQAdBx86",
+   "stage": "6h",
+   "at": "2026-12-19 09:16:07.297371+00",
+   "facts": {
+    "sol": 5070.74,
+    "supply": "999987974147307",
+    "trades": 77,
+    "minutes": 360,
+    "sol_usd": 60.33,
+    "base_raw": "3462687301967",
+    "top1_pct": 0.0,
+    "sol_start": 84.99,
+    "top10_pct": 0.5,
+    "trades_h1": 7,
+    "reserve_usd": 611837.0,
+    "trades_more": false,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "3d8d642f4f0c2a89ac0146fb6a38a8f6499cf3109cb74cb64b86798e416c4f3b",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "e2446708248e86b07c4bf3058dadcadb95ae4efcb58a8ef5bc72391c9e402d65",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "1300d1bc07b205ecc67f11f57e8af87e16d72655e7fc1e0a2a0cfd0b5bae13b7",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "3cEenyqY4DD7ZhEv1FL2v1hrfULXi74cwwuivg2gRMHY",
+   "mint": "BXxn81xYHC1HZvPqtoNYMb92zRrPa8begcrVEV98pump",
+   "graduated_at": "2026-12-19 07:04:15+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "G8y1YvDwFuTCcedCD9GE29XLaDNeHoDNYtFWm4TxzH51",
+   "quote_vault": "2gKxAmsK5HLT5epKFxQXwUe6wsuDKwqZw1e6CfqUm5qZ",
+   "stage": "15m",
+   "at": "2026-12-19 07:19:28.150879+00",
+   "facts": {
+    "sol": 200.27,
+    "supply": "992924249549239",
+    "trades": 16,
+    "minutes": 15,
+    "sol_usd": 60.23,
+    "base_raw": "80811082521287",
+    "top1_pct": 79.9,
+    "sol_start": 84.99,
+    "top10_pct": 91.9,
+    "trades_h1": 16,
+    "reserve_usd": 24123.0,
+    "trades_more": true,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "430e7c748fe1c0be1431c00a1cc5b743c744e1a26834354970b97ce36902747e",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "1b1d672e4e4cb722fb1d2192e7d0ece9b87601a54e262c48510c22cb5e62d4c1",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "881e92bff43105e6eb8faaf5dac6b113f7aca01066e12cb49b4112acfbb8fdcf",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "3cEenyqY4DD7ZhEv1FL2v1hrfULXi74cwwuivg2gRMHY",
+   "mint": "BXxn81xYHC1HZvPqtoNYMb92zRrPa8begcrVEV98pump",
+   "graduated_at": "2026-12-19 07:04:15+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "G8y1YvDwFuTCcedCD9GE29XLaDNeHoDNYtFWm4TxzH51",
+   "quote_vault": "2gKxAmsK5HLT5epKFxQXwUe6wsuDKwqZw1e6CfqUm5qZ",
+   "stage": "1h",
+   "at": "2026-12-19 08:04:28.158459+00",
+   "facts": {
+    "sol": 199.98,
+    "supply": "992924249549239",
+    "trades": 20,
+    "minutes": 60,
+    "sol_usd": 60.19,
+    "base_raw": "80917251657405",
+    "top1_pct": 79.9,
+    "sol_start": 84.99,
+    "top10_pct": 91.9,
+    "trades_h1": 20,
+    "reserve_usd": 24075.0,
+    "trades_more": true,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "132860b6049cd7485edc4c29ab8f79b5ee2a2941d3fa10513d261898a498edab",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "ae7304db7938819e903454cacc7724626deffe8ff6699450097a6afacf2536f4",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "9fc926cc61d996fcadf55c420b79f69afac87d9a0692cfbc7dfdcd0ca44c9b8c",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  },
+  {
+   "pool": "3cEenyqY4DD7ZhEv1FL2v1hrfULXi74cwwuivg2gRMHY",
+   "mint": "BXxn81xYHC1HZvPqtoNYMb92zRrPa8begcrVEV98pump",
+   "graduated_at": "2026-12-19 07:04:15+00",
+   "quote_raw": "84990359056",
+   "base_raw": "206900000000000",
+   "base_vault": "G8y1YvDwFuTCcedCD9GE29XLaDNeHoDNYtFWm4TxzH51",
+   "quote_vault": "2gKxAmsK5HLT5epKFxQXwUe6wsuDKwqZw1e6CfqUm5qZ",
+   "stage": "6h",
+   "at": "2026-12-19 13:04:19.142976+00",
+   "facts": {
+    "sol": 199.98,
+    "supply": "992924249549239",
+    "trades": 26,
+    "minutes": 360,
+    "sol_usd": 60.3,
+    "base_raw": "80917251657404",
+    "top1_pct": 79.9,
+    "sol_start": 84.99,
+    "top10_pct": 91.9,
+    "trades_h1": 1,
+    "reserve_usd": 24117.0,
+    "trades_more": true,
+    "lp_outstanding": "0",
+    "sol_usd_source": "jupiter"
+   },
+   "evidence": [
+    {
+     "hash": "095c9f302f0d4a6781403611ea0b5eecee3b19c6d6e8db343248e4fa242ecc10",
+     "what": "the pool's vaults and supplies"
+    },
+    {
+     "hash": "4355ea1c9ca34d16c3d5b242066d0ce68245a0441e4ce986894670eceaac51e6",
+     "what": "the largest holders"
+    },
+    {
+     "hash": "a3c820154942cacd8835fb614da4caf3fc870999b3630fc1f95a21e0f1424b48",
+     "what": "the pool's latest transactions"
+    }
+   ]
+  }
+ ]
+}

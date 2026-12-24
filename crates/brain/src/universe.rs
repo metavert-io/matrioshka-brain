@@ -75,7 +75,9 @@ impl Ctx {
 
     fn rest_err(&self, e: &dyn std::fmt::Display) {
         let msg = e.to_string();
-        let state = if msg.starts_with("not sent") {
+        let state = if !self.cg.has_key() {
+            "idle"
+        } else if msg.starts_with("not sent") {
             "budget"
         } else {
             "down"
@@ -99,7 +101,9 @@ impl Ctx {
                 Some(f)
             }
             Err(e) => {
-                tracing::warn!(endpoint, error = %e, "coingecko call failed");
+                if self.cg.has_key() {
+                    tracing::warn!(endpoint, error = %e, "coingecko call failed");
+                }
                 self.rest_err(&e);
                 None
             }
@@ -555,6 +559,13 @@ impl Ctx {
                 r.by_addr.insert(p.address, id);
                 r.by_id.insert(id, info);
             }
+        }
+        // The counts follow the registry, also when discovery is out of
+        // budget (the list reloaded at start would otherwise show as 0).
+        let (hot, warm) = (self.reg.tier("hot").len(), self.reg.tier("warm").len());
+        {
+            let mut s = self.status.write().unwrap();
+            (s.universe.hot, s.universe.warm, s.universe.tracked) = (hot, warm, hot + warm);
         }
         self.reg.bump();
         for d in described {

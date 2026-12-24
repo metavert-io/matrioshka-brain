@@ -1,0 +1,20 @@
+{
+ "what": "getAccountInfo (base64) of its canonical PumpSwap pool HRFzZQBdpQEyLSZKKFRTUPeFRWuyU21GvzbUAZMBTPkW",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.1",
+   "slot": 483215081
+  },
+  "value": {
+   "data": [
+    "8ZptBBGxbbz9AAC64RCrmY0Gb1NTGX2pptEBU5Ak6IJy/K7YZFzjks/8aHsZJ2VBLji7ri3O3ggjmsv9/0dlKid29s51Gr2yCp7PBpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAElFAoe5j/DbOx4ZBRtW4HDZQyTbFs1ISKWa+f/AB4S2IL33LMALqHJ9Y0TJtEWpJ4BRbB+KUjxzXZ0zH3C2mzbAnnq5wC095PfDsFvsU4V/LWt7FyRiiHdEePaZuDXyeOTao+JEwAAAF2jjxgE/Wwt2Jg2WR6pTFqJ5pO/zaMpf9HInk5gBUR+AQDo9f//////////////////AAAAAAAAAAAAAKEHAAAAAAAAdwIAAAAAAAA=",
+    "base64"
+   ],
+   "executable": false,
+   "lamports": 1068625,
+   "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+   "rentEpoch": 18446744073709551615,
+   "space": 287
+  }
+ }
+}

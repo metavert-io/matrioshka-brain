@@ -24,10 +24,17 @@ struct State {
     refuse: Option<String>,
     /// The signer can't be reached.
     down: bool,
+    /// The balance can't be read.
+    balance_down: bool,
     /// Block times a later lookup finds (`block_time`), by signature.
     times: HashMap<String, i64>,
     /// Whose balance was read.
     balances: Vec<String>,
+    /// A key's own balance, where it isn't `balance`.
+    balance_of: HashMap<String, u64>,
+    /// The key the signer signs with when it isn't `key` (its key changed
+    /// after it answered `pubkey`).
+    sign_as: Option<String>,
     /// The key each transaction was signed with.
     signers: Vec<String>,
     signed: Vec<String>,
@@ -69,10 +76,13 @@ impl AnchorChain for FakeChain {
         })
     }
     async fn balance(&self, key: &str) -> anyhow::Result<u64> {
-        Ok(self.with(|s| {
+        self.with(|s| {
             s.balances.push(key.to_string());
-            s.balance
-        }))
+            if s.balance_down {
+                anyhow::bail!("rpc down");
+            }
+            Ok(s.balance_of.get(key).copied().unwrap_or(s.balance))
+        })
     }
     async fn sign(&self, memo: &str) -> Result<Signed, ChainError> {
         self.with(|s| {
@@ -80,7 +90,7 @@ impl AnchorChain for FakeChain {
                 return Err(ChainError::Refused(r.clone()));
             }
             // Signed with the key the signer holds now.
-            let Some(payer) = s.key.clone() else {
+            let Some(payer) = s.sign_as.clone().or_else(|| s.key.clone()) else {
                 return Err(ChainError::NoKey("no anchor key".into()));
             };
             s.n += 1;
@@ -890,4 +900,290 @@ async fn the_twin_lands_an_anchor_that_verifies_on_chain() {
         assert_eq!(p.check_chain(&tx.chain_tx()), Ok(()), "{r}");
     }
     v.stop().await;
+}
+
+// The community edition's flags.
+mod community;
+
+/// A real-looking anchor key (base58 of 32 bytes), as a pin must be.
+fn real_key(b: u8) -> String {
+    mb_chain::Address::new_from_array([b; 32]).to_string()
+}
+
+/// PoF Phase 0: with a pin, only that key anchors. The signer's key is
+/// checked before anything is written, and the key that actually signed
+/// before anything is recorded or sent; a pin that isn't an address
+/// refuses everything. Each refusal is `off` with the reason, and the next
+/// run anchors once the keys match.
+#[tokio::test]
+async fn only_the_pinned_key_anchors() {
+    let _turn = TURN.lock().await;
+    let Some(t) = setup().await else {
+        return eprintln!("MB_TEST_DATABASE_URL not set; skipped");
+    };
+    let (pinned, other) = (real_key(41), real_key(42));
+    let recs = records(&t.store).await;
+    let chain = FakeChain::new();
+    chain.with(|s| s.key = Some(other.clone()));
+    let mut j = t.job(chain.clone()).pinned(Some(format!(" {pinned} ")));
+    assert_eq!(t.anchor().pinned_key.as_deref(), Some(pinned.as_str()));
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "off", "{a:?}");
+    assert!(a.detail.contains("isn't the pinned key"), "{}", a.detail);
+    assert!(a.detail.contains(&other) && a.detail.contains(&pinned));
+    assert_eq!(
+        a.anchor_key, None,
+        "a key that isn't the pin isn't shown as the one in use"
+    );
+    assert!(sa::pending(&t.store.pg, "devnet").await.unwrap().is_none());
+    assert!(chain.with(|s| s.signed.is_empty() && s.sent.is_empty()));
+    assert!(
+        a.pending_leaves >= recs.len() as u64,
+        "the waiting records still show"
+    );
+    // The signer gets the pinned key: anchored.
+    chain.with(|s| s.key = Some(pinned.clone()));
+    j.tick().await.unwrap();
+    let (_, b) = proof_of(&t.store, &recs[0]).await;
+    assert_eq!(b.state, "landed");
+    assert_eq!(b.anchor_key.as_deref(), Some(pinned.as_str()));
+    assert_eq!(t.anchor().state, "waiting");
+    // The key changes under the job between the check and the signature:
+    // the transaction it signed is never recorded or sent.
+    let more = records(&t.store).await;
+    chain.with(|s| s.sign_as = Some(other.clone()));
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "off", "{a:?}");
+    assert!(a.detail.contains("isn't the pinned key"), "{}", a.detail);
+    let pending = sa::pending(&t.store.pg, "devnet")
+        .await
+        .unwrap()
+        .expect("its batch waits");
+    assert_eq!(pending.signature, None, "nothing recorded as sent");
+    assert_eq!(pending.attempts, 0);
+    assert!(pending.last_error.unwrap().contains("isn't the pinned key"));
+    assert_eq!(
+        chain.with(|s| s.sent.len()),
+        1,
+        "only the first batch was sent"
+    );
+    chain.with(|s| s.sign_as = None);
+    j.tick().await.unwrap();
+    assert_eq!(proof_of(&t.store, &more[0]).await.1.state, "landed");
+    // A key that changed between runs is caught before anything is
+    // written: asked every run.
+    let later = records(&t.store).await;
+    chain.with(|s| s.key = Some(other.clone()));
+    j.tick().await.unwrap();
+    assert_eq!(t.anchor().state, "off");
+    assert!(sa::pending(&t.store.pg, "devnet").await.unwrap().is_none());
+    chain.with(|s| s.key = Some(pinned.clone()));
+    j.tick().await.unwrap();
+    assert_eq!(proof_of(&t.store, &later[0]).await.1.state, "landed");
+    // A pin that isn't a Solana address refuses whatever the signer holds.
+    let mut bad = t.job(chain.clone()).pinned(Some("not-a-key".into()));
+    let _ = records(&t.store).await;
+    bad.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "off");
+    assert!(a.detail.contains("isn't a Solana address"), "{}", a.detail);
+    assert_eq!(chain.with(|s| s.sent.len()), 3, "nothing more sent");
+}
+
+/// PoF Phase 0: under the floor (or with the balance unread) no batch is
+/// written or sent, said in status as `paused`; funded, the next run
+/// anchors. The low-balance item comes at twice the floor.
+#[tokio::test]
+async fn under_the_floor_nothing_is_written_or_sent() {
+    let _turn = TURN.lock().await;
+    let Some(t) = setup().await else {
+        return eprintln!("MB_TEST_DATABASE_URL not set; skipped");
+    };
+    let recs = records(&t.store).await;
+    let chain = FakeChain::new();
+    let key = real_key(43);
+    chain.with(|s| {
+        s.key = Some(key.clone());
+        s.balance = 9_999_999;
+    });
+    let mut j = t.job(chain.clone()).floor(10_000_000);
+    assert_eq!(t.anchor().floor_lamports, 10_000_000);
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "paused", "{a:?}");
+    assert!(
+        a.detail.contains("under the floor of 0.010000000 SOL"),
+        "{}",
+        a.detail
+    );
+    assert!(a.detail.contains("holds 0.009999999 SOL"), "{}", a.detail);
+    assert_eq!(a.balance_lamports, Some(9_999_999));
+    assert!(sa::pending(&t.store.pg, "devnet").await.unwrap().is_none());
+    assert!(chain.with(|s| s.signed.is_empty()));
+    let items = mb_store::mind::agenda_list(&t.store.pg, Some("open"), 500)
+        .await
+        .unwrap();
+    let it = items
+        .iter()
+        .find(|i| i.subject == format!("anchor:{key}"))
+        .expect("an agenda item");
+    assert!(it.reason.contains("under 0.020"), "{}", it.reason);
+    // The balance can't be read: still nothing written or sent.
+    chain.with(|s| {
+        s.balance = 250_000_000;
+        s.balance_down = true;
+    });
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "paused", "{a:?}");
+    assert!(a.detail.contains("couldn't be read"), "{}", a.detail);
+    assert!(sa::pending(&t.store.pg, "devnet").await.unwrap().is_none());
+    // Funded and readable: anchored on the next run.
+    chain.with(|s| s.balance_down = false);
+    j.tick().await.unwrap();
+    assert_eq!(t.anchor().state, "waiting");
+    assert_eq!(proof_of(&t.store, &recs[0]).await.1.state, "landed");
+}
+
+/// Review F13: the signer is asked for its key every run, before the
+/// balance is checked: a new key under the floor signs and sends nothing,
+/// though the key it held before was funded.
+#[tokio::test]
+async fn the_floor_is_checked_against_the_key_the_signer_holds_now() {
+    let _turn = TURN.lock().await;
+    let Some(t) = setup().await else {
+        return eprintln!("MB_TEST_DATABASE_URL not set; skipped");
+    };
+    let (old, new) = (real_key(44), real_key(45));
+    let chain = FakeChain::new();
+    chain.with(|s| {
+        s.key = Some(old.clone());
+        s.balance_of.insert(new.clone(), 1_000);
+    });
+    let mut j = t.job(chain.clone()).floor(10_000_000);
+    let first = records(&t.store).await;
+    j.tick().await.unwrap();
+    assert_eq!(proof_of(&t.store, &first[0]).await.1.state, "landed");
+    let (signed, sent) = chain.with(|s| (s.signed.len(), s.sent.len()));
+    // The signer now holds a key with almost nothing in it.
+    chain.with(|s| s.key = Some(new.clone()));
+    let _more = records(&t.store).await;
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "paused", "{a:?}");
+    assert!(a.detail.contains(&new), "{}", a.detail);
+    assert_eq!(a.anchor_key.as_deref(), Some(new.as_str()));
+    assert_eq!(a.balance_lamports, Some(1_000));
+    assert_eq!(
+        chain.with(|s| (s.signed.len(), s.sent.len())),
+        (signed, sent),
+        "nothing signed or sent from the unfunded key"
+    );
+    assert!(sa::pending(&t.store.pg, "devnet").await.unwrap().is_none());
+    assert_eq!(chain.with(|s| s.balances.last().cloned()), Some(new));
+}
+
+/// Review F4: under the floor, or with the pin refusing, nothing is
+/// written, signed or sent, but a batch already sent is still looked up
+/// (and recorded once it landed), and missing block times are still
+/// filled in.
+#[tokio::test]
+async fn a_refusal_stops_sending_but_not_confirming_or_backfilling() {
+    let _turn = TURN.lock().await;
+    let Some(t) = setup().await else {
+        return eprintln!("MB_TEST_DATABASE_URL not set; skipped");
+    };
+    let key = real_key(46);
+    let chain = FakeChain::new();
+    chain.with(|s| s.key = Some(key.clone()));
+    let mut j = t
+        .job(chain.clone())
+        .floor(10_000_000)
+        .pinned(Some(key.clone()));
+    // Batch 1 lands; the node doesn't know its block time yet.
+    chain.with(|s| {
+        s.confirms.push_back(Outcome::Landed {
+            slot: 5_000,
+            block_time: None,
+            err: None,
+        })
+    });
+    let first = records(&t.store).await;
+    j.tick().await.unwrap();
+    let b1 = proof_of(&t.store, &first[0]).await.1;
+    assert_eq!((b1.state.as_str(), b1.block_time), ("landed", None));
+    // Batch 2 is sent; not confirmed yet.
+    chain.with(|s| s.confirms.push_back(Outcome::Unknown));
+    let second = records(&t.store).await;
+    j.tick().await.unwrap();
+    let b2 = proof_of(&t.store, &second[0]).await.1;
+    assert_eq!(b2.state, "pending");
+    let sig2 = b2.signature.clone().expect("sent");
+    // Meanwhile batch 2 lands, the node learns batch 1's time, and the
+    // wallet drops under the floor.
+    let sig1 = b1.signature.clone().unwrap();
+    chain.with(|s| {
+        s.chain.insert(
+            sig2.clone(),
+            Outcome::Landed {
+                slot: 5_001,
+                block_time: Some(1_765_000_100),
+                err: None,
+            },
+        );
+        s.times.insert(sig1, 1_765_000_050);
+        s.balance = 1_000;
+    });
+    let signed = chain.with(|s| s.signed.len());
+    let third = records(&t.store).await;
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "paused", "{a:?}");
+    let b2 = proof_of(&t.store, &second[0]).await.1;
+    assert_eq!(b2.state, "landed", "looked up and recorded while paused");
+    assert_eq!(b2.block_time.map(|x| x.timestamp()), Some(1_765_000_100));
+    let b1 = sa::batch(&t.store.pg, b1.id).await.unwrap().unwrap();
+    assert_eq!(
+        b1.block_time.map(|x| x.timestamp()),
+        Some(1_765_000_050),
+        "filled in while paused"
+    );
+    assert_eq!(chain.with(|s| s.signed.len()), signed, "nothing signed");
+    assert!(
+        sa::proof(&t.store.pg, &third[0], "devnet")
+            .await
+            .unwrap()
+            .is_none(),
+        "nothing new written"
+    );
+    // Funded: batch 3 is sent, not confirmed yet; then the signer's key
+    // changes and the pin refuses. Batch 3 is still looked up.
+    chain.with(|s| {
+        s.balance = 50_000_000;
+        s.confirms.push_back(Outcome::Unknown);
+    });
+    j.tick().await.unwrap();
+    let b3 = proof_of(&t.store, &third[0]).await.1;
+    assert_eq!(b3.state, "pending");
+    chain.with(|s| {
+        s.chain.insert(
+            b3.signature.clone().unwrap(),
+            Outcome::Landed {
+                slot: 5_002,
+                block_time: Some(1_765_000_200),
+                err: None,
+            },
+        );
+        s.key = Some(real_key(47));
+    });
+    let signed = chain.with(|s| s.signed.len());
+    let _fourth = records(&t.store).await;
+    j.tick().await.unwrap();
+    let a = t.anchor();
+    assert_eq!(a.state, "off", "{a:?}");
+    assert!(a.detail.contains("isn't the pinned key"), "{}", a.detail);
+    assert_eq!(proof_of(&t.store, &third[0]).await.1.state, "landed");
+    assert_eq!(chain.with(|s| s.signed.len()), signed, "nothing signed");
 }

@@ -1,0 +1,20 @@
+{
+ "what": "getAccountInfo (base64) of its bonding curve C9nthsqKZiyN6tgRtkRBKrBth4iT8RmbneUvivv9v7JS",
+ "result": {
+  "context": {
+   "apiVersion": "4.5.1",
+   "slot": 483215754
+  },
+  "value": {
+   "data": [
+    "F7f4N2DYrGAyqUhENSoDAHvyy2kIAAAAMhE2+KMrAgB7RqhtAQAAAACAxqR+jQMAAFmm3WEJZku7cMCpDoat2qw3JO4Ucs2EE4Nz96cdR/HyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG7hiIAAAAAABka7xEAAAAAAACsI/wGAAAAAAAAAAAAAAAAAAAAAAAAAEs0zRwAAAAACh2ONiJ3X/b7GG6bJh4/e1A9e20oiRDF8zc3P8/yBfk=",
+    "base64"
+   ],
+   "executable": false,
+   "lamports": 6438717153,
+   "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+   "rentEpoch": 18446744073709551615,
+   "space": 206
+  }
+ }
+}

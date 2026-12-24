@@ -83,7 +83,12 @@ fn socket_signer_round_trip_with_a_real_signer() {
     let info = c.anchor_pubkey().unwrap();
     assert_eq!(
         (info.left_tx, info.left_lamports),
-        (299, 3_000_000 - 5_000 - 300)
+        // 5,000 for the signature + ANCHOR_CU_LIMIT (60,000) × 10,000
+        // micro-lamports.
+        (
+            299,
+            3_000_000 - 5_000 - u64::from(ANCHOR_CU_LIMIT) * 10_000 / 1_000_000
+        )
     );
 
     // A refusal comes back typed, with the signer's reason.
@@ -179,7 +184,10 @@ async fn transaction_memos_reads_a_landed_anchor() {
     assert!(t.block_time.is_some());
     let p = &node.calls("getTransaction")[0];
     assert_eq!(p[1]["encoding"], "json");
-    assert_eq!(p[1]["maxSupportedTransactionVersion"], 0);
+    assert_eq!(
+        p[1]["maxSupportedTransactionVersion"],
+        mb_types::MAX_TX_VERSION
+    );
 
     // The record checks against a proof of that memo.
     let leaves = [mb_anchor::leaf(mb_anchor::Kind::Memo, "1", b"x")];
@@ -243,6 +251,68 @@ async fn transaction_memos_reads_a_landed_anchor() {
         None
     );
     let _ = ANCHOR_CU_LIMIT;
+}
+
+/// Version-1 answers (SIMD-0385) read like any other: the node refuses
+/// them to a request asking for less (the fake does as mainnet does), so
+/// this passes only when `transaction` asks for version 1. The recorded
+/// mainnet one (no memo; two signers, the fee payer first), and an anchor
+/// as it would read if it were ever sent as version 1.
+#[tokio::test]
+async fn transaction_memos_reads_version_1_answers() {
+    use mb_fakes::fixtures::{
+        V1_BLOCK_TIME, V1_BUYER, V1_FEE_PAYER, V1_SIGNATURE, V1_SLOT, as_version_1, v1_transaction,
+    };
+    let node = FakeSolana::start();
+    node.set_transaction(V1_SIGNATURE, v1_transaction());
+    let rpc = ChainRpc::new(&node.url, None);
+    let sig = V1_SIGNATURE.parse().unwrap();
+    let v = rpc.transaction(&sig).await.unwrap().expect("returned");
+    assert_eq!(v["version"], 1);
+    let t = rpc
+        .transaction_memos(&sig)
+        .await
+        .unwrap()
+        .expect("returned");
+    assert!(t.memos.is_empty());
+    assert!(t.succeeded);
+    assert_eq!(
+        t.signers,
+        [V1_FEE_PAYER.parse().unwrap(), V1_BUYER.parse().unwrap()]
+    );
+    assert_eq!((t.slot, t.block_time), (V1_SLOT, Some(V1_BLOCK_TIME)));
+
+    let me = Address::new_from_array([7; 32]);
+    let anchor = sig_of(9);
+    node.set_transaction(
+        &anchor,
+        as_version_1(
+            &json!({"slot": 12, "blockTime": 1_800_000_000, "version": 0,
+            "transaction": {"signatures": [anchor], "message": {
+                "header": {"numRequiredSignatures": 1, "numReadonlySignedAccounts": 0,
+                           "numReadonlyUnsignedAccounts": 1},
+                "accountKeys": [me.to_string(), MEMO_PROGRAM_ID.to_string()],
+                "recentBlockhash": Hash::new_from_array([3; 32]).to_string(),
+                "addressTableLookups": [],
+                "instructions": [{"programIdIndex": 1, "accounts": [],
+                                  "data": bs58::encode(memo()).into_string()}]}},
+            "meta": {"err": null, "loadedAddresses": {"writable": [], "readonly": []}}}),
+        ),
+    );
+    let t = rpc
+        .transaction_memos(&anchor.parse().unwrap())
+        .await
+        .unwrap()
+        .expect("returned");
+    assert_eq!(t.memos, [memo()]);
+    assert_eq!((t.succeeded, t.signers.as_slice()), (true, &[me][..]));
+    assert_eq!((t.slot, t.block_time), (12, Some(1_800_000_000)));
+    for p in node.calls("getTransaction") {
+        assert_eq!(
+            p[1]["maxSupportedTransactionVersion"],
+            mb_types::MAX_TX_VERSION
+        );
+    }
 }
 
 fn sig_of(n: u8) -> String {

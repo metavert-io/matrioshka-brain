@@ -1,0 +1,64 @@
+{
+ "kind": "youtube#videoListResponse",
+ "etag": "invented-etag",
+ "items": [
+  {
+   "kind": "youtube#video",
+   "etag": "e1",
+   "id": "dQw4w9WgXcA",
+   "snippet": {
+    "publishedAt": "2026-12-19T15:00:00Z",
+    "channelId": "UCinvented0001",
+    "title": "Avengers: Doomsday | Final Trailer",
+    "description": "In theaters now.",
+    "channelTitle": "Invented Studio Channel",
+    "categoryId": "1",
+    "liveBroadcastContent": "none"
+   },
+   "statistics": {
+    "viewCount": "18234567",
+    "likeCount": "912345",
+    "favoriteCount": "0",
+    "commentCount": "45678"
+   }
+  },
+  {
+   "kind": "youtube#video",
+   "etag": "e2",
+   "id": "aBcDeFgHiJ1",
+   "snippet": {
+    "publishedAt": "2026-12-20T02:30:00Z",
+    "channelId": "UCinvented0002",
+    "title": "Cat wears a tiny knitted hat for the first time",
+    "description": "",
+    "channelTitle": "Invented Pets",
+    "categoryId": "15",
+    "liveBroadcastContent": "none"
+   },
+   "statistics": {
+    "viewCount": "2345678",
+    "likeCount": "123456",
+    "favoriteCount": "0",
+    "commentCount": "3456"
+   }
+  },
+  {
+   "kind": "youtube#video",
+   "etag": "e3",
+   "id": "zz<script>zz",
+   "snippet": {
+    "publishedAt": "2026-12-20T03:00:00Z",
+    "title": "An id that isn't one",
+    "channelTitle": "x"
+   },
+   "statistics": {
+    "viewCount": "12"
+   }
+  }
+ ],
+ "nextPageToken": "CAMQAA",
+ "pageInfo": {
+  "totalResults": 200,
+  "resultsPerPage": 3
+ }
+}

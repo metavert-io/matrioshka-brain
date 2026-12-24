@@ -1,0 +1,189 @@
+{
+ "what": "GET https://api.coingecko.com/api/v3/coins/categories, recorded 2026-12-20 (the categories the narratives map to, and a few others; content and top-3 coins dropped)",
+ "response": [
+  {
+   "id": "layer-1",
+   "name": "Layer 1 (L1)",
+   "market_cap": 1380131210358.2832,
+   "market_cap_change_24h": -1.4074758283272473,
+   "volume_24h": 25532680097.85075,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "decentralized-finance-defi",
+   "name": "Decentralized Finance (DeFi)",
+   "market_cap": 52291956279.636406,
+   "market_cap_change_24h": -2.0684395238057434,
+   "volume_24h": 2581783562.6531224,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "meme-token",
+   "name": "Meme",
+   "market_cap": 18115709073.791893,
+   "market_cap_change_24h": -1.2650035281437668,
+   "volume_24h": 844908715.4672176,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "artificial-intelligence",
+   "name": "Artificial Intelligence (AI)",
+   "market_cap": 15133477174.49966,
+   "market_cap_change_24h": -1.4605434252370413,
+   "volume_24h": 949734855.273525,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "dog-themed-coins",
+   "name": "Dog-Themed",
+   "market_cap": 10682678343.808952,
+   "market_cap_change_24h": -1.1549242230457997,
+   "volume_24h": 365456715.96318924,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "4chan-themed",
+   "name": "4chan-Themed",
+   "market_cap": 10261883259.956356,
+   "market_cap_change_24h": -1.1444049931247031,
+   "volume_24h": 467888223.8150009,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "elon-musk-inspired-coins",
+   "name": "Elon Musk-Inspired",
+   "market_cap": 7895889440.306945,
+   "market_cap_change_24h": -0.648833408169131,
+   "volume_24h": 255754209.6267702,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "tokenized-stock",
+   "name": "Tokenized Stocks",
+   "market_cap": 2856753306.2300916,
+   "market_cap_change_24h": -0.34748199726971973,
+   "volume_24h": 216729109.79533714,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "ai-agents",
+   "name": "AI Agents",
+   "market_cap": 2747395248.0121803,
+   "market_cap_change_24h": 2.4578141210097493,
+   "volume_24h": 230491549.76259398,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "trump-affiliated-tokens",
+   "name": "Trump-Affiliated",
+   "market_cap": 2485089836.206341,
+   "market_cap_change_24h": -0.579870792443182,
+   "volume_24h": 331025126.45944065,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "gaming",
+   "name": "Gaming (GameFi)",
+   "market_cap": 2464734349.2824736,
+   "market_cap_change_24h": -0.4667956185716534,
+   "volume_24h": 207608800.472746,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "frog-themed-coins",
+   "name": "Frog-Themed",
+   "market_cap": 2197956736.5455046,
+   "market_cap_change_24h": -2.9530171259944686,
+   "volume_24h": 204784813.39578584,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "solana-meme-coins",
+   "name": "Solana Meme",
+   "market_cap": 1738631314.7296326,
+   "market_cap_change_24h": -0.8330834955492105,
+   "volume_24h": 198708595.43113858,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "politifi",
+   "name": "PolitiFi",
+   "market_cap": 355036318.6114832,
+   "market_cap_change_24h": -1.8746424943321498,
+   "volume_24h": 54069539.47555617,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "cat-themed-coins",
+   "name": "Cat-Themed",
+   "market_cap": 342612251.8565193,
+   "market_cap_change_24h": 0.2792976119865554,
+   "volume_24h": 24870251.812806297,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "ai-meme-coins",
+   "name": "AI Meme",
+   "market_cap": 284697116.54070485,
+   "market_cap_change_24h": -0.723708409997672,
+   "volume_24h": 32944120.06305855,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "sports",
+   "name": "Sports",
+   "market_cap": 267965437.72466332,
+   "market_cap_change_24h": 0.12203825779254458,
+   "volume_24h": 39839077.88324945,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "stock-market-themed",
+   "name": "Stock market-themed",
+   "market_cap": 249956504.81480402,
+   "market_cap_change_24h": -1.0429330111133934,
+   "volume_24h": 3175117.132213688,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "decentralized-science-desci",
+   "name": "Decentralized Science (DeSci)",
+   "market_cap": 211097128.59096107,
+   "market_cap_change_24h": -1.4562911016072375,
+   "volume_24h": 7269845.957078678,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "fan-token",
+   "name": "Fan Token",
+   "market_cap": 163115524.5796975,
+   "market_cap_change_24h": 1.9701702498360605,
+   "volume_24h": 31485048.72160493,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "celebrity-themed-coins",
+   "name": "Celebrity-Themed",
+   "market_cap": 97289472.01280782,
+   "market_cap_change_24h": 0.09835481200987986,
+   "volume_24h": 2655438.1410501455,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "tiktok-meme",
+   "name": "TikTok Meme",
+   "market_cap": 50217422.279272296,
+   "market_cap_change_24h": -2.3906451961429553,
+   "volume_24h": 9237067.462587977,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  },
+  {
+   "id": "parody-meme-coins",
+   "name": "Parody Meme",
+   "market_cap": 42507525.89483435,
+   "market_cap_change_24h": -2.311478488026411,
+   "volume_24h": 4483286.164599994,
+   "updated_at": "2026-12-20T10:48:50.000Z"
+  }
+ ]
+}

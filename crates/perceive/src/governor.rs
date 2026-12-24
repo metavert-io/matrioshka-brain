@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Timelike, Utc};
 use serde::Serialize;
 
 /// Credits held for an admitted call until it finishes.
@@ -98,6 +98,8 @@ pub enum Denied {
     },
     /// Monthly credits are below the floor.
     MonthlyFloor { remaining: f64 },
+    /// The brain has no key for the provider.
+    NoKey,
 }
 
 impl std::fmt::Display for Denied {
@@ -114,6 +116,7 @@ impl std::fmt::Display for Denied {
                     priority.as_str()
                 )
             }
+            Denied::NoKey => f.write_str("no CoinGecko key (COINGECKO_API_KEY)"),
             Denied::MonthlyFloor { remaining } => {
                 write!(f, "monthly credits at floor ({remaining:.0} left)")
             }
@@ -151,6 +154,23 @@ struct State {
     monthly_used: Option<f64>,
     monthly_limit: Option<f64>,
     monthly_checked_at: Option<DateTime<Utc>>,
+    /// Pacing's head start in hours (see [`Governor::set_pacing`]); `None`
+    /// spends each priority's daily ceiling as early as callers ask.
+    pace_head_h: Option<f64>,
+}
+
+/// A priority's ceiling for today at `now`: its share of the daily budget,
+/// spread over the UTC day when paced (the part of the day gone plus
+/// `head_h` hours, out of 24). Hot and Operator calls are never paced.
+fn paced_ceiling(daily: f64, prio: Priority, pace_head_h: Option<f64>, now: DateTime<Utc>) -> f64 {
+    let full = daily * prio.ceiling();
+    match pace_head_h {
+        Some(head) if !matches!(prio, Priority::Hot | Priority::Operator) => {
+            let hours = now.num_seconds_from_midnight() as f64 / 3600.0;
+            full * ((hours + head.max(0.0)) / 24.0).min(1.0)
+        }
+        _ => full,
+    }
 }
 
 pub struct Governor {
@@ -172,6 +192,7 @@ impl Governor {
                 monthly_used: None,
                 monthly_limit: None,
                 monthly_checked_at: None,
+                pace_head_h: None,
             }),
             cfg,
         }
@@ -186,6 +207,16 @@ impl Governor {
     /// Changes the daily credit budget (e.g. on a schedule).
     pub fn set_daily(&self, credits: f64) {
         self.st.lock().unwrap().daily = credits;
+    }
+
+    /// Spreads the day's budget over the UTC day: by any moment, Warm,
+    /// Discovery and Backfill may have spent their share of the daily
+    /// budget times the part of the day gone plus `head_h` hours (out of
+    /// 24), so a small budget isn't spent in the first minutes after
+    /// midnight and gone for the rest of the day. `None` turns it off (the
+    /// default). Hot and Operator calls are never paced.
+    pub fn set_pacing(&self, head_h: Option<f64>) {
+        self.st.lock().unwrap().pace_head_h = head_h;
     }
 
     pub fn config(&self) -> &GovernorConfig {
@@ -220,7 +251,7 @@ impl Governor {
                 return Err(Denied::MonthlyFloor { remaining });
             }
         }
-        let ceiling = st.daily * prio.ceiling();
+        let ceiling = paced_ceiling(st.daily, prio, st.pace_head_h, Utc::now());
         if st.spent + st.reserved + cost > ceiling {
             st.denied += 1;
             return Err(Denied::Budget {
@@ -293,7 +324,7 @@ impl Governor {
     pub fn remaining_today(&self, prio: Priority) -> f64 {
         let mut st = self.st.lock().unwrap();
         Self::roll_day(&mut st, Utc::now());
-        (st.daily * prio.ceiling() - st.spent).max(0.0)
+        (paced_ceiling(st.daily, prio, st.pace_head_h, Utc::now()) - st.spent).max(0.0)
     }
 
     /// Updates the provider-reported monthly usage.
@@ -359,6 +390,59 @@ mod tests {
             },
             0.0,
         )
+    }
+
+    #[test]
+    fn pacing_spreads_each_ceiling_over_the_utc_day() {
+        let at = |h: u32, m: u32| {
+            NaiveDate::from_ymd_opt(2026, 12, 17)
+                .unwrap()
+                .and_hms_opt(h, m, 0)
+                .unwrap()
+                .and_utc()
+        };
+        // Off: the whole ceiling at once.
+        assert_eq!(paced_ceiling(1000.0, Priority::Warm, None, at(0, 1)), 900.0);
+        // On, one hour's head start: at midnight an hour's share, at noon
+        // 13 hours', from 23:00 the whole ceiling.
+        let warm = |h, m| paced_ceiling(1000.0, Priority::Warm, Some(1.0), at(h, m));
+        assert!((warm(0, 0) - 900.0 / 24.0).abs() < 1e-9);
+        assert!((warm(12, 0) - 900.0 * 13.0 / 24.0).abs() < 1e-9);
+        assert_eq!(warm(23, 0), 900.0);
+        assert_eq!(warm(23, 59), 900.0);
+        let disc = paced_ceiling(1000.0, Priority::Discovery, Some(1.0), at(6, 0));
+        assert!((disc - 800.0 * 7.0 / 24.0).abs() < 1e-9);
+        // Hot and Operator are never paced.
+        assert_eq!(
+            paced_ceiling(1000.0, Priority::Hot, Some(1.0), at(0, 0)),
+            1000.0
+        );
+        assert_eq!(
+            paced_ceiling(1000.0, Priority::Operator, Some(1.0), at(0, 0)),
+            1000.0
+        );
+    }
+
+    #[test]
+    fn a_paced_governor_refuses_past_the_share_so_far_and_hot_still_runs() {
+        let g = gov(24_000.0);
+        g.set_pacing(Some(0.0));
+        let now = Utc::now();
+        let share = 24_000.0 * 0.6 * (now.num_seconds_from_midnight() as f64 / 3600.0) / 24.0;
+        // Spend the backfill share so far: backfill is refused, hot is not.
+        g.spend(share + 1.0, false);
+        assert!(matches!(
+            g.check(Priority::Backfill, 1.0),
+            Err(Denied::Budget {
+                priority: Priority::Backfill,
+                ..
+            })
+        ));
+        assert!(g.check(Priority::Hot, 1.0).is_ok());
+        assert_eq!(g.remaining_today(Priority::Backfill), 0.0);
+        // Pacing off again: the full ceiling.
+        g.set_pacing(None);
+        assert!(g.check(Priority::Backfill, 1.0).is_ok());
     }
 
     #[tokio::test]

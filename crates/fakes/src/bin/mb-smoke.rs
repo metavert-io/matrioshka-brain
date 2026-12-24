@@ -404,10 +404,16 @@ async fn run(dir: &Path, db_url: &str) -> anyhow::Result<String> {
 /// time, hashed).
 fn made_up_token(dir: &Path) -> String {
     let seed = format!("{}{:?}", dir.display(), std::time::SystemTime::now());
-    let h = seed.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
-        (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
-    });
-    format!("smoke-{h:016x}")
+    let fnv = |start: u64| {
+        seed.bytes()
+            .fold(start, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+    };
+    // At least 32 characters: the brain refuses a shorter owner token.
+    format!(
+        "smoke-{:016x}{:016x}",
+        fnv(0xcbf2_9ce4_8422_2325),
+        fnv(0x6c62_272e_07bb_0142)
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -712,7 +718,13 @@ async fn agent_session(r: &Run, db_url: &str, owner: &str) -> anyhow::Result<Str
     );
     let tools = mcp(r, &t, 2, "tools/list", serde_json::json!({})).await?;
     ensure!(
-        tools["tools"].as_array().map(|a| a.len()) == Some(4),
+        // The community layer (on in every set-up) adds its own after these.
+        tools["tools"].as_array().is_some_and(|a| {
+            a.iter()
+                .map(|t| t["name"].as_str().unwrap_or(""))
+                .take(4)
+                .eq(["status", "find", "describe", "run"])
+        }),
         "tools/list: {tools}"
     );
     let st = tool(r, &t, 3, "status", serde_json::json!({})).await?;

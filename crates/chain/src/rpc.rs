@@ -256,8 +256,9 @@ impl ChainRpc {
         }
     }
 
-    /// The landed transaction (`getTransaction`, JSON encoding), or None if
-    /// the node doesn't have it.
+    /// The landed transaction (`getTransaction`, JSON encoding, any version
+    /// up to [`mb_types::MAX_TX_VERSION`]), or None if the node doesn't
+    /// have it.
     pub async fn transaction(&self, sig: &Signature) -> Result<Option<Value>> {
         let v = self
             .call(
@@ -265,7 +266,7 @@ impl ChainRpc {
                 json!([sig.to_string(), {
                     "encoding": "json",
                     "commitment": "confirmed",
-                    "maxSupportedTransactionVersion": 0,
+                    "maxSupportedTransactionVersion": mb_types::MAX_TX_VERSION,
                 }]),
             )
             .await?;

@@ -6,6 +6,10 @@
 //! Venue endpoints (Phase 5): the DEX list; a token's pools (the given
 //! pools of that token, else [`fixtures::synthetic_token_pools`]); a DEX's
 //! pools; and tokens/multi with each token's top pool.
+//!
+//! A pool's candles (`/pools/{a}/ohlcv/{tf}`) and trades (`/pools/{a}/trades`)
+//! are what a test set for it ([`FakeCoinGecko::set_pool_ohlcv`],
+//! [`FakeCoinGecko::set_pool_trades`]), else empty (trades: the given ones).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -26,6 +30,10 @@ struct Shared {
     calls: Arc<Mutex<Vec<String>>>,
     /// Token pools set by a test, by mint.
     token_pools: Arc<Mutex<HashMap<String, Vec<Value>>>>,
+    /// Candles (`ohlcv_list` rows) and trades (JSON:API items) set by a
+    /// test, by pool.
+    pool_ohlcv: Arc<Mutex<HashMap<String, Vec<Value>>>>,
+    pool_trades: Arc<Mutex<HashMap<String, Vec<Value>>>>,
 }
 
 pub struct FakeCoinGecko {
@@ -59,6 +67,8 @@ impl FakeCoinGecko {
             trades,
             calls: Default::default(),
             token_pools: Default::default(),
+            pool_ohlcv: Default::default(),
+            pool_trades: Default::default(),
         };
         let router = Router::new()
             .route("/key", get(key))
@@ -77,6 +87,25 @@ impl FakeCoinGecko {
     /// Paths asked for (query left out), in order.
     pub fn calls(&self) -> Vec<String> {
         self.sh.calls.lock().unwrap().clone()
+    }
+
+    /// A pool's candles from now on: `[unix_s, open, high, low, close,
+    /// volume_usd]` rows, as `ohlcv_list` has them.
+    pub fn set_pool_ohlcv(&self, pool: &str, rows: Vec<Value>) {
+        self.sh
+            .pool_ohlcv
+            .lock()
+            .unwrap()
+            .insert(pool.to_string(), rows);
+    }
+
+    /// A pool's trades from now on (JSON:API trade items).
+    pub fn set_pool_trades(&self, pool: &str, trades: Vec<Value>) {
+        self.sh
+            .pool_trades
+            .lock()
+            .unwrap()
+            .insert(pool.to_string(), trades);
     }
 
     /// The pools listed for `mint` from now on (JSON:API pool objects).
@@ -202,6 +231,21 @@ async fn any(State(sh): State<Shared>, OriginalUri(uri): OriginalUri) -> impl In
                 included.extend(top);
             }
             return axum::Json(json!({"data": data, "included": included}));
+        }
+        ["pools", pool, "ohlcv", _] => {
+            let rows = sh
+                .pool_ohlcv
+                .lock()
+                .unwrap()
+                .get(*pool)
+                .cloned()
+                .unwrap_or_default();
+            return axum::Json(json!({"data": {"attributes": {"ohlcv_list": rows}}}));
+        }
+        ["pools", pool, "trades"] => {
+            if let Some(t) = sh.pool_trades.lock().unwrap().get(*pool).cloned() {
+                return axum::Json(json!({"data": t}));
+            }
         }
         ["tokens", mint, "pools"] => {
             let pools = if first_page {

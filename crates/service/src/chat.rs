@@ -151,9 +151,9 @@ pub fn cost_usd(model: &str, u: &Usage) -> f64 {
 /// the key.
 #[derive(Clone)]
 pub struct ChatConfig {
-    key: Option<Arc<str>>,
-    base_url: String,
-    http: reqwest::Client,
+    pub(crate) key: Option<Arc<str>>,
+    pub(crate) base_url: String,
+    pub(crate) http: reqwest::Client,
     /// Conversations with a turn running now.
     busy: Arc<Mutex<HashSet<i64>>>,
     /// Tests only: the tool call with this id waits this long before it
@@ -898,7 +898,7 @@ impl Service {
         };
         let scope = Scope::parse(&c.scope).unwrap_or(Scope::Read);
         let actor = Actor::Agent {
-            name: format!("chat.{}", c.id),
+            name: crate::community::runner::chat_actor_name(c.id),
             scope,
         };
         let session = format!("chat:{}", c.id);
@@ -930,8 +930,7 @@ impl Service {
             db::set_title(pg, c.id, t.trim()).await.map_err(internal)?;
         }
 
-        let system = system_prompt(scope);
-        let tools = tools();
+        let (system, tools) = crate::community::runner::chat_setup(system_prompt(scope), tools());
         let mut usage = TurnUsage::default();
         let mut tool_calls = 0usize;
         let mut grace_used = false;
@@ -962,6 +961,10 @@ impl Service {
                 .into_iter()
                 .map(|m| (m.role, m.content))
                 .collect();
+            let hold = crate::community::runner::chat_hold(
+                self, &c.model, &system, &tools, &history, MAX_TOKENS,
+            )
+            .await?;
             let mut asm = Assembler::default();
             let call_id = db::call_start(pg, c.id, &c.model).await.map_err(internal)?;
             let mut r = self
@@ -984,6 +987,9 @@ impl Service {
             db::call_update(pg, call_id, &served, &u, cost, asm.stop_reason.as_deref())
                 .await
                 .map_err(internal)?;
+            // Its real cost is recorded: the hold goes (not kept through the
+            // tool calls, counted twice).
+            drop(hold);
             usage.calls += 1;
             usage.input_tokens += u.input_tokens;
             usage.output_tokens += u.output_tokens;
@@ -1079,7 +1085,7 @@ impl Service {
                         tokio::time::sleep(*d).await;
                     }
                     let args = with_provenance(&name, &b["input"], &session, &c.model);
-                    match crate::mcp::call(self, &actor, &name, &args).await {
+                    match crate::community::runner::chat_call(self, &actor, &name, &args).await {
                         Ok(v) => (true, truncate(v.to_string())),
                         Err(e) => (false, crate::mcp::error_text(e)),
                     }

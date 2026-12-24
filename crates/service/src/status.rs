@@ -13,6 +13,47 @@ pub const NEEDS_SOLANA: &str = "needs a Solana RPC key: set HELIUS_API_KEY";
 /// What a brain without a Solana RPC can't do, for `Status::limits`.
 pub const NO_SOLANA_LIMIT: &str = "No Solana RPC key (HELIUS_API_KEY), so these are off: live pool reserves from the chain, the LP and mint checks in screening (PumpSwap pools fail the LP rule as not checked), shadow mode, latency measurement and the mandate panel. Everything from CoinGecko works.";
 
+pub const NEEDS_COINGECKO: &str = "needs a CoinGecko key: set COINGECKO_API_KEY";
+
+/// A key that isn't set, and what setting it turns on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct MissingKey {
+    pub key: &'static str,
+    /// What it turns on, in plain words.
+    pub what: &'static str,
+}
+
+/// The keys this brain starts without, and what each would turn on. `has`
+/// says whether a setting is there.
+pub fn missing_keys(has: &dyn Fn(&str) -> bool) -> Vec<MissingKey> {
+    let mut v = vec![];
+    if !has("COINGECKO_API_KEY") {
+        v.push(MissingKey {
+            key: "COINGECKO_API_KEY",
+            what: "Market data from CoinGecko: which coins and pools to follow, prices, trades and candles. Nearly everything the brain decides starts here.",
+        });
+    }
+    if !has("HELIUS_API_KEY") && !has("MB_SOLANA_RPC_URL") {
+        v.push(MissingKey {
+            key: "HELIUS_API_KEY",
+            what: "Reading Solana itself: live pool reserves, pump.fun graduations, coin checks, Wallet Forensics and the ownership maps.",
+        });
+    }
+    if !has("ANTHROPIC_API_KEY") {
+        v.push(MissingKey {
+            key: "ANTHROPIC_API_KEY",
+            what: "The parts written by a model: Ask the Brain, the built-in chat, research memos and spoken takes.",
+        });
+    }
+    if !has("MB_OWNER_TOKEN") {
+        v.push(MissingKey {
+            key: "MB_OWNER_TOKEN",
+            what: "The owner's own actions: loading policies, approvals, the settings and the kill switch.",
+        });
+    }
+    v
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Status {
     pub version: String,
@@ -61,6 +102,25 @@ pub struct AnchorStatus {
     /// The anchor key (base58; a public address).
     pub anchor_key: Option<String>,
     pub last_run_at: Option<Ts>,
+    /// The only anchor key the job may anchor with
+    /// (`MB_ANCHOR_PUBKEY_PINNED`), published outside the brain too.
+    pub pinned_key: Option<String>,
+    /// The job writes and sends nothing while the wallet holds less
+    /// (`MB_ANCHOR_MIN_LAMPORTS`; 0: no floor).
+    pub floor_lamports: u64,
+}
+
+impl AnchorStatus {
+    /// The pin, when it is a Solana address (canonical base58 of 32
+    /// bytes): only then is it published as the key every proof is signed
+    /// with. A pin that isn't one (a typo) is never published; the job
+    /// refuses everything under it, and says so in `detail`.
+    pub fn valid_pin(&self) -> Option<&str> {
+        self.pinned_key.as_deref().filter(|p| {
+            p.parse::<mb_types::Pubkey>()
+                .is_ok_and(|k| k.to_string() == *p)
+        })
+    }
 }
 
 impl Default for AnchorStatus {
@@ -75,6 +135,8 @@ impl Default for AnchorStatus {
             balance_lamports: None,
             anchor_key: None,
             last_run_at: None,
+            pinned_key: None,
+            floor_lamports: 0,
         }
     }
 }

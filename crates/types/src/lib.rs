@@ -107,6 +107,36 @@ impl<'de> Deserialize<'de> for Pubkey {
     }
 }
 
+/// The newest transaction version every `getTransaction` / `getBlock` asks
+/// for (`maxSupportedTransactionVersion`). Mainnet carries version-1
+/// transactions (SIMD-0385; much of pump.fun's and PumpSwap's traffic): a
+/// node refuses to return one to a request asking for less (JSON-RPC error
+/// -32015). Their JSON reads like v0's, with a `transactionConfig` in the
+/// message and no lookup tables.
+pub const MAX_TX_VERSION: u8 = 1;
+
+/// The JSON-RPC error code of a node's refusal ([`tx_version_refusal`]).
+pub const TX_VERSION_REFUSED: i64 = -32015;
+
+/// How a node answers `getTransaction` for a transaction of version `found`
+/// (`None`: legacy, or not found) to a request asking for `asked` at most
+/// (its `maxSupportedTransactionVersion`; `None`: it names none): `None`
+/// when it returns the transaction, else the error's code and message as
+/// mainnet words them. The one copy the test doubles that refuse as a node
+/// does (`mb_fakes`' `FakeSolana`, the community `Script` reader) share.
+pub fn tx_version_refusal(found: Option<u64>, asked: Option<u64>) -> Option<(i64, String)> {
+    let v = found?;
+    if asked.is_some_and(|max| v <= max) {
+        return None;
+    }
+    Some((
+        TX_VERSION_REFUSED,
+        format!(
+            "Transaction version ({v}) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": {v}"
+        ),
+    ))
+}
+
 /// Well-known Solana addresses used across the brain.
 pub mod known {
     use super::Pubkey;
@@ -168,5 +198,27 @@ mod tests {
         assert_eq!(bin.len(), 32);
         let back: Pubkey = postcard::from_bytes(&bin).unwrap();
         assert_eq!(back, k);
+    }
+
+    /// What mainnet answered on 20 Dec 2026 for a version-1 transaction
+    /// asked for with `maxSupportedTransactionVersion` 0.
+    #[test]
+    fn a_node_refuses_versions_newer_than_asked_for() {
+        assert_eq!(
+            tx_version_refusal(Some(1), Some(0)),
+            Some((
+                -32015,
+                "Transaction version (1) is not supported by the requesting client. Please try the request again with the following configuration parameter: \"maxSupportedTransactionVersion\": 1".to_string()
+            ))
+        );
+        assert_eq!(TX_VERSION_REFUSED, -32015);
+        assert!(tx_version_refusal(Some(1), None).is_some());
+        assert!(tx_version_refusal(Some(0), None).is_some());
+        assert_eq!(
+            tx_version_refusal(Some(1), Some(MAX_TX_VERSION as u64)),
+            None
+        );
+        assert_eq!(tx_version_refusal(Some(0), Some(0)), None);
+        assert_eq!(tx_version_refusal(None, None), None, "legacy, or not found");
     }
 }

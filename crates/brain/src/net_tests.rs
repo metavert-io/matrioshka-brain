@@ -242,7 +242,9 @@ fn start_calibration(n: &FakeSolana, store: Option<Store>) -> Calib {
     );
     n.set_transaction("failed", fx::swap_transaction());
     n.set_transaction("other", fx::other_transaction());
-    n.set_transaction("swap", fx::swap_transaction());
+    // The swap is a version-1 transaction: the fake refuses it, as a node
+    // does, unless calibration asks for version 1.
+    n.set_transaction("swap", fx::as_version_1(&fx::swap_transaction()));
     let (ctl_tx, ctl) = mpsc::channel(16);
     let params: crate::engine_link::ParamsCache = Default::default();
     let status = Arc::new(RwLock::new(Status::default()));
@@ -310,6 +312,11 @@ async fn calibrates_fees_from_a_swap_event() {
         .map(|p| p[0].as_str().unwrap().to_string())
         .collect();
     assert_eq!(asked, ["other", "swap"]);
+    assert!(
+        n.calls("getTransaction")
+            .iter()
+            .all(|p| p[1]["maxSupportedTransactionVersion"] == mb_types::MAX_TX_VERSION)
+    );
 }
 
 /// A fee rate the engine prices with must trace to stored evidence: when

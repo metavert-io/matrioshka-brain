@@ -1,0 +1,9 @@
+# Not people: made-up logins inside URLs that tests refuse, git's SSH user, and a crawler's own user agent.
+pw@ipfs.io
+user@pump.fun
+a@pump.fun
+user@coin-images.coingecko.com
+user@en.wikipedia.org
+pass@api.mainnet-beta.solana.com
+git@github.com
+spider-feedback@bytedance.com

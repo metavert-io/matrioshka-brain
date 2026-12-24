@@ -1,0 +1,38 @@
+/* Loading skeletons for the narratives' pages (Skeleton.tsx): quiet blocks in the shape of what's coming, a
+   faint band sweeping across them. The block is the page's ink at 7% (it reads on the white card and the dark
+   one alike), the band a little more; no sweep under prefers-reduced-motion (a still skeleton), and plain
+   outlines in forced colours. In the components layer, so a block's own utilities (rounded-full, its size) win. */
+@layer components {
+  .mb-bone {
+    display: block;
+    border-radius: 4px;
+    background-color: color-mix(in srgb, var(--p-ink) 7%, transparent);
+    background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--p-ink) 6%, transparent) 50%, transparent 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: mb-shimmer 1.6s ease-in-out infinite;
+  }
+
+  @keyframes mb-shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mb-bone {
+      animation: none;
+      background-image: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .mb-bone {
+      background: Canvas;
+      outline: 1px solid GrayText;
+    }
+  }
+}

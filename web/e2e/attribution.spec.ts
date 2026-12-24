@@ -3,7 +3,9 @@
 // (and geckoterminal.com) inside the view itself, not only in the page
 // footer. Every view below shows CoinGecko-derived data — pools, prices,
 // volumes, reserves, holders, GeckoTerminal scores, SOL's USD price, pool
-// names from discovery, CoinGecko credit spend — so every one is checked,
+// names from discovery, CoinGecko credit spend, the brain's agenda items
+// that community holders vote on, a coin check's dollar size from SOL's
+// price — so every one is checked,
 // at 390 px and desktop, with the mocked API. The static half of the audit
 // is src/attribution.test.ts (npm test, in CI).
 import { expect, test } from '@playwright/test'
@@ -12,7 +14,7 @@ import { checkAfterEach, mockApi, VIEWS, type View } from './mockApi.ts'
 checkAfterEach()
 
 /** The views that show CoinGecko data: all of them. */
-const CG_VIEWS: View[] = ['system', 'markets', 'asset', 'execution', 'discover', 'agenda', 'opportunities', 'memo', 'lab', 'live', 'chat', 'proofs']
+const CG_VIEWS: View[] = ['system', 'markets', 'asset', 'execution', 'discover', 'agenda', 'opportunities', 'memo', 'lab', 'live', 'braincam', 'chat', 'proofs', 'community', 'check']
 
 test('every view is in the attribution list', () => {
   expect([...CG_VIEWS].sort()).toEqual(Object.keys(VIEWS).sort())

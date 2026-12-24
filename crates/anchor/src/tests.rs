@@ -148,6 +148,31 @@ fn record_names_parse() {
         RecordRef::parse("proposal:x"),
         Err(RefError::BadNumber(Kind::Proposal))
     );
+    assert_eq!(
+        RecordRef::parse("community:screen.0012")
+            .unwrap()
+            .to_string(),
+        "community:screen.12"
+    );
+    assert_eq!(
+        RecordRef::parse("community:take.7").unwrap(),
+        RecordRef::new(Kind::Community, "take.7")
+    );
+    assert_eq!(
+        RecordRef::parse("community:verdict.003").unwrap(),
+        RecordRef::new(Kind::Community, "verdict.3")
+    );
+    for bad in [
+        "community:12",
+        "community:screen",
+        "community:screen.x",
+        "community:memo.1",
+        "community:screen.-1",
+        "community:verdict",
+        "community:verdict.x",
+    ] {
+        assert_eq!(RecordRef::parse(bad), Err(RefError::BadFlag), "{bad}");
+    }
     assert_eq!(RecordRef::parse("thing:1"), Err(RefError::Unknown));
     assert_eq!(RecordRef::parse("x"), Err(RefError::Unknown));
 }
@@ -344,6 +369,13 @@ fn vectors() -> Value {
             Kind::Proposal,
             "3",
             canonical_json(&json!({"id": 3, "accepted": true})),
+        ),
+        (
+            Kind::Community,
+            "screen.42",
+            canonical_json(
+                &json!({"id": 42, "pass": false, "rules": [{"rule": "split_supply", "pass": false}]}),
+            ),
         ),
     ];
     let leaf_vectors: Vec<Value> = samples

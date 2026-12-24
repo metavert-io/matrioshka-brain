@@ -7,6 +7,7 @@ import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransac
 import bs58 from 'bs58'
 import * as fx from '../src/liveFixtures.ts'
 import type { MandateView, SentResponse, TxResponse } from '../src/live.ts'
+import { expectCurrent } from './mockApi.ts'
 
 /** The mocked wallet's key: 32 bytes of 11. */
 const OWNER_BYTES = new Array(32).fill(11)
@@ -150,7 +151,7 @@ test('the panels render, labelled, without overflow', async ({ page }) => {
   await mock(page, { mandate: fx.mandateLive })
   await page.goto('/#/live')
   await expect(page.getByRole('heading', { name: 'Live', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page')
+  await expectCurrent(page, 'Live')
 
   // The mandate: the network in large type, the keys, the limits and what's left.
   const mandate = page.getByRole('region', { name: 'Mandate' })

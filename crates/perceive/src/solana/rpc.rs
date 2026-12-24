@@ -69,10 +69,11 @@ impl Rpc {
             {
                 m.rpc_call(method);
             }
-            let text = res
-                .text()
+            // Read up to MAX_ANSWER only (threat model TM-35).
+            let text = read_capped(res, MAX_ANSWER)
                 .await
-                .map_err(|e| anyhow::anyhow!("{method}: {}", strip_url(&e.to_string())))?;
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .map_err(|e| anyhow::anyhow!("{method}: {}", strip_url(&e)))?;
             if (status.as_u16() == 429 || status.is_server_error()) && attempt < 3 {
                 tokio::time::sleep(wait).await;
                 wait *= 2;
@@ -192,6 +193,27 @@ fn excerpt(s: &str) -> String {
     strip_url(t.trim())
 }
 
+/// The largest answer an RPC call reads: a longer one is an error, stopped
+/// there and never read whole (threat model TM-35).
+pub const MAX_ANSWER: usize = 32 << 20;
+
+/// `res`'s body, read up to `max` bytes (refused from its Content-Length
+/// before anything is read, else while reading). Errors are plain words
+/// (strip the URL from them).
+pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Vec<u8>, String> {
+    if res.content_length().is_some_and(|n| n > max as u64) {
+        return Err(format!("the answer is larger than {max} bytes"));
+    }
+    let mut out = Vec::new();
+    while let Some(c) = res.chunk().await.map_err(|e| e.to_string())? {
+        if out.len() + c.len() > max {
+            return Err(format!("the answer is larger than {max} bytes"));
+        }
+        out.extend_from_slice(&c);
+    }
+    Ok(out)
+}
+
 /// Removes any URL (which may carry an API key) from an error message.
 pub fn strip_url(s: &str) -> String {
     s.split_whitespace()
@@ -204,4 +226,56 @@ pub fn strip_url(s: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod capped_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A one-shot HTTP server answering `body`, with a Content-Length or
+    /// chunked.
+    async fn serve(body: Vec<u8>, length: bool) -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf).await;
+            if length {
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", body.len());
+                let _ = s.write_all(head.as_bytes()).await;
+                let _ = s.write_all(&body).await;
+            } else {
+                let _ = s
+                    .write_all(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n")
+                    .await;
+                for c in body.chunks(1000) {
+                    let _ = s.write_all(format!("{:x}\r\n", c.len()).as_bytes()).await;
+                    let _ = s.write_all(c).await;
+                    let _ = s.write_all(b"\r\n").await;
+                }
+                let _ = s.write_all(b"0\r\n\r\n").await;
+            }
+        });
+        url
+    }
+
+    /// An answer past the cap is refused, whether it says its length or
+    /// not; one within it is read whole (TM-35).
+    #[tokio::test]
+    async fn answers_are_read_up_to_the_cap() {
+        let http = reqwest::Client::new();
+        for length in [true, false] {
+            let url = serve(vec![b'x'; 5000], length).await;
+            let r = http.get(&url).send().await.unwrap();
+            assert!(
+                read_capped(r, 4000).await.unwrap_err().contains("larger"),
+                "{length}"
+            );
+            let url = serve(vec![b'y'; 3000], length).await;
+            let r = http.get(&url).send().await.unwrap();
+            assert_eq!(read_capped(r, 4000).await.unwrap().len(), 3000);
+        }
+    }
 }

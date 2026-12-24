@@ -498,6 +498,10 @@ pub const KINDS: &[(&str, &str)] = &[
         "attention",
         "Recent changes to which pools are hot (q: pool).",
     ),
+    (
+        "narratives",
+        "Community edition: the narratives coins are about, ranked over days (1-28, default 7) by people taking part (default), volume (SOL traded, every trade including bots), pool_sol (SOL still in the pools of their coins that started in the window) or graduations (by).",
+    ),
 ];
 
 fn arg_str<'a>(a: &'a Value, k: &str) -> Result<&'a str> {
@@ -756,6 +760,7 @@ impl Service {
             "models" => self.models_list(opt_str(a, "stage"), n).await?,
             "tournament" => self.tournament().await?,
             "anchors" => self.anchors(n).await?["batches"].clone(),
+            "narratives" => crate::community::narr_views::ask::find(self, a).await?,
             _ => {
                 return Err(ServiceError::BadRequest(format!(
                     "unknown kind {kind}; kinds: {}",

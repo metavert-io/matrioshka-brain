@@ -384,7 +384,8 @@ async fn expired_blockhash(rpc: &mb_chain::ChainRpc) -> anyhow::Result<(Hash, u6
             .call(
                 "getBlock",
                 json!([now.saturating_sub(back), {"transactionDetails": "none", "rewards": false,
-                    "maxSupportedTransactionVersion": 0, "commitment": "finalized"}]),
+                    "maxSupportedTransactionVersion": mb_types::MAX_TX_VERSION,
+                    "commitment": "finalized"}]),
             )
             .await;
         let Ok(v) = v else { continue };

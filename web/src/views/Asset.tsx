@@ -6,6 +6,7 @@ import { Attribution, Legend, Notice, Panel, StatTile, type TableData } from '..
 import { cantLoad } from '../states'
 import { clock, int, num, pct, price, short, usd, when } from '../format'
 import { TokenIcon } from './Markets'
+import { solscanLink } from '../community/links'
 
 const RANGES = [
   { label: '6 hours', hours: 6, tf: '1m' as const, step: 60 },
@@ -310,10 +311,12 @@ export function Asset({ address }: { address: string }) {
                     <td className="num py-1.5 pr-3 text-right font-mono text-xs">{usd(t.volume_usd)}</td>
                     <td className="num py-1.5 pr-3 text-right font-mono text-xs">{price(t.price_usd)}</td>
                     <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-xs">
-                      {t.trader ? (
-                        <a href={`https://solscan.io/tx/${t.tx}`} target="_blank" rel="noreferrer" title={`${t.trader} · transaction ${t.tx}`}>
+                      {t.trader && solscanLink('tx', t.tx) ? (
+                        <a href={solscanLink('tx', t.tx)!} target="_blank" rel="noreferrer" title={`${t.trader} · transaction ${t.tx}`}>
                           {short(t.trader)}
                         </a>
+                      ) : t.trader ? (
+                        short(t.trader)
                       ) : (
                         '–'
                       )}
@@ -359,9 +362,13 @@ export function Asset({ address }: { address: string }) {
                   <tr key={x.address} className="border-t border-line">
                     <td className="num py-1.5 pr-3 font-mono text-xs text-muted">{i + 1}</td>
                     <td className="py-1.5 pr-3 font-mono text-xs">
-                      <a href={`https://solscan.io/account/${x.address}`} target="_blank" rel="noreferrer" title={x.address}>
-                        {short(x.address)}
-                      </a>
+                      {solscanLink('account', x.address) ? (
+                        <a href={solscanLink('account', x.address)!} target="_blank" rel="noreferrer" title={x.address}>
+                          {short(x.address)}
+                        </a>
+                      ) : (
+                        short(x.address)
+                      )}
                       {x.label && <span className="ml-2 font-sans text-muted">{x.label}</span>}
                     </td>
                     <td className="num py-1.5 text-right font-mono text-xs">{x.pct == null ? '–' : `${num(x.pct)}%`}</td>

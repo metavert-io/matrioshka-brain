@@ -51,9 +51,11 @@ pub struct ClientCache {
 
 const CACHE_TTL: StdDuration = StdDuration::from_secs(30);
 
-/// Credits reserved per client for calls in flight.
+/// Credits reserved per client for calls in flight, and how many of its
+/// reservations have ended (so a ledger total read before one ended is
+/// known to be out of date).
 #[derive(Default, Clone)]
-pub struct Reserved(Arc<Mutex<HashMap<String, f64>>>);
+pub struct Reserved(Arc<Mutex<HashMap<String, (f64, u64)>>>);
 
 /// One reservation; released when dropped (after the call is attributed).
 pub struct Reservation {
@@ -64,32 +66,106 @@ pub struct Reservation {
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        let mut m = self.pool.0.lock().unwrap();
-        if let Some(v) = m.get_mut(&self.client) {
-            *v -= self.credits;
-            if *v <= 1e-9 {
-                m.remove(&self.client);
-            }
+        let mut m = self.pool.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((held, ended)) = m.get_mut(&self.client) {
+            *held = (*held - self.credits).max(0.0);
+            *ended += 1;
         }
     }
 }
 
+/// Why a reservation wasn't made.
+#[derive(Debug, PartialEq)]
+pub enum NotReserved {
+    /// The cap would be passed.
+    Full,
+    /// A reservation ended after the ledger was read: read it again.
+    Stale,
+}
+
 impl Reserved {
+    /// The client's count of ended reservations: read it before reading the
+    /// ledger and pass it to [`Reserved::take_at`].
+    pub fn mark(&self, client: &str) -> u64 {
+        let m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        m.get(client).map_or(0, |(_, ended)| *ended)
+    }
+
     /// Reserves `credits` for `client` if `spent` (from the ledger) plus what
     /// is already in flight stays within `cap`.
     pub fn take(&self, client: &str, spent: f64, cap: f64, credits: f64) -> Option<Reservation> {
-        let mut m = self.0.lock().unwrap();
-        let held = m.get(client).copied().unwrap_or(0.0);
-        if spent + held + credits > cap {
-            return None;
+        let mark = self.mark(client);
+        self.take_at(client, mark, spent, cap, credits).ok()
+    }
+
+    /// [`Reserved::take`] for a ledger total read after `mark`: `Stale` when
+    /// a reservation has ended since (its spend may be in the ledger now, or
+    /// not yet in the total read), so a call that finished meanwhile can't
+    /// be missed by both.
+    pub fn take_at(
+        &self,
+        client: &str,
+        mark: u64,
+        spent: f64,
+        cap: f64,
+        credits: f64,
+    ) -> std::result::Result<Reservation, NotReserved> {
+        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (held, ended) = m.entry(client.to_string()).or_insert((0.0, 0));
+        if *ended != mark {
+            return Err(NotReserved::Stale);
         }
-        *m.entry(client.to_string()).or_default() += credits;
-        Some(Reservation {
+        if spent + *held + credits > cap {
+            return Err(NotReserved::Full);
+        }
+        *held += credits;
+        Ok(Reservation {
             pool: self.clone(),
             client: client.to_string(),
             credits,
         })
     }
+
+    /// Reserves `credits` for `client` against `cap`: the ledger is read
+    /// (`spent`) after noting the ended reservations, and read again, up to
+    /// [`RESERVE_RETRIES`] times, while one ends meanwhile, so two calls
+    /// can't both take the last credit. `Full` (with what the ledger said)
+    /// only when the cap would be passed; `Busy` when reservations kept
+    /// ending under every read.
+    pub async fn reserve<F, Fut>(
+        &self,
+        client: &str,
+        cap: f64,
+        credits: f64,
+        mut spent: F,
+    ) -> anyhow::Result<std::result::Result<Reservation, Refused>>
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = anyhow::Result<f64>>,
+    {
+        for _ in 0..=RESERVE_RETRIES {
+            let mark = self.mark(client);
+            let s = spent().await?;
+            match self.take_at(client, mark, s, cap, credits) {
+                Ok(r) => return Ok(Ok(r)),
+                Err(NotReserved::Full) => return Ok(Err(Refused::Full { spent: s })),
+                Err(NotReserved::Stale) => {}
+            }
+        }
+        Ok(Err(Refused::Busy))
+    }
+}
+
+/// Fresh reads of the ledger a reservation tries after its first.
+pub const RESERVE_RETRIES: usize = 20;
+
+/// Why [`Reserved::reserve`] made no reservation.
+#[derive(Debug, PartialEq)]
+pub enum Refused {
+    /// The cap would be passed (`spent`: the ledger's total then).
+    Full { spent: f64 },
+    /// The client's other calls kept ending under every read: try again.
+    Busy,
 }
 pub const MAX_POOLS_PER_CALL: usize = 200;
 
@@ -585,7 +661,10 @@ impl Service {
             v["from"] = json!("tracked");
             return Ok(v);
         }
-        // One call, reserved against the client's daily cap before it is made.
+        // One call, reserved against the client's daily cap before it is made:
+        // the ledger is read after noting the ended reservations, and read
+        // again if one ended meanwhile, so two calls can't both take the last
+        // credit.
         let _reservation = match who {
             Who::Client(c) => {
                 let midnight = Utc::now()
@@ -593,17 +672,28 @@ impl Service {
                     .and_hms_opt(0, 0, 0)
                     .expect("midnight")
                     .and_utc();
-                let spent = clients::spent(&self.store.pg, &c.name, midnight).await?;
-                Some(
-                    self.reserved
-                        .take(&c.name, spent, c.daily_credits, 1.0)
-                        .ok_or_else(|| {
-                            ServiceError::OverBudget(format!(
-                                "daily credit cap reached ({spent:.0} of {:.0} used); the mint is resolved only for tracked tokens until midnight UTC",
-                                c.daily_credits
-                            ))
-                        })?,
-                )
+                let pg = &self.store.pg;
+                let name = c.name.as_str();
+                match self
+                    .reserved
+                    .reserve(name, c.daily_credits, 1.0, || {
+                        clients::spent(pg, name, midnight)
+                    })
+                    .await?
+                {
+                    Ok(r) => Some(r),
+                    Err(Refused::Full { spent }) => {
+                        return Err(ServiceError::OverBudget(format!(
+                            "daily credit cap reached ({spent:.0} of {:.0} used); the mint is resolved only for tracked tokens until midnight UTC",
+                            c.daily_credits
+                        )));
+                    }
+                    Err(Refused::Busy) => {
+                        return Err(ServiceError::Conflict(
+                            "busy: this app's other calls are being counted just now; try again in a moment".into(),
+                        ));
+                    }
+                }
             }
             _ => None,
         };
@@ -687,7 +777,66 @@ pub fn implausible(reserve: Option<f64>, fdv: Option<f64>) -> Option<&'static st
 
 #[cfg(test)]
 mod resolve_tests {
-    use super::{Reserved, implausible};
+    use super::{NotReserved, RESERVE_RETRIES, Refused, Reserved, implausible};
+
+    /// A resolve whose every ledger read is made stale by another call
+    /// ending is told to try again, never that its cap is reached; one past
+    /// the cap is told so (review F8 of the re-review).
+    #[tokio::test]
+    async fn reservations_that_keep_going_stale_are_busy_not_full() {
+        let r = Reserved::default();
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let got = r
+            .reserve("app", 100.0, 1.0, || {
+                reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // Another of the app's calls ends while the ledger is read.
+                drop(r.take("app", 0.0, 100.0, 1.0));
+                async { Ok(3.0) }
+            })
+            .await
+            .unwrap();
+        assert_eq!(got.err(), Some(Refused::Busy));
+        assert_eq!(reads.into_inner(), RESERVE_RETRIES + 1);
+        // A quiet moment: reserved on the first read.
+        assert!(
+            r.reserve("app", 100.0, 1.0, || async { Ok(3.0) })
+                .await
+                .unwrap()
+                .is_ok()
+        );
+        // The cap: full, with what the ledger said.
+        assert_eq!(
+            r.reserve("app", 10.0, 1.0, || async { Ok(10.0) })
+                .await
+                .unwrap()
+                .err(),
+            Some(Refused::Full { spent: 10.0 })
+        );
+    }
+
+    #[test]
+    fn a_call_finishing_between_the_ledger_read_and_the_reservation_is_seen() {
+        let r = Reserved::default();
+        // A reads the ledger (9 of 10 spent)...
+        let mark = r.mark("app");
+        let stale_spent = 9.0;
+        // ...meanwhile B reserves the last credit, spends it (the ledger now
+        // says 10) and lets its reservation go.
+        let b = r
+            .take("app", 9.0, 10.0, 1.0)
+            .expect("B gets the last credit");
+        drop(b);
+        // A's stale total would let it spend an 11th credit: refused, read again.
+        assert_eq!(
+            r.take_at("app", mark, stale_spent, 10.0, 1.0).err(),
+            Some(NotReserved::Stale)
+        );
+        let fresh = r.mark("app");
+        assert_eq!(
+            r.take_at("app", fresh, 10.0, 10.0, 1.0).err(),
+            Some(NotReserved::Full)
+        );
+    }
 
     #[test]
     fn reservations_hold_the_cap_across_concurrent_calls() {

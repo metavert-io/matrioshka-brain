@@ -77,7 +77,13 @@ class Gbdt:
                 r = self.left[r] if go_left else self.right[r]
             s += self.leaf_value[r & ~LEAF]
         if self.link == LINK_SIGMOID:
-            return 1.0 / (1.0 + math.exp(-s))
+            # As crates/models computes it: exp overflowing to infinity
+            # gives 0 (Python raises instead, so catch it).
+            try:
+                e = math.exp(-s)
+            except OverflowError:
+                e = math.inf
+            return 1.0 / (1.0 + e)
         return s
 
     def encode(self) -> bytes:

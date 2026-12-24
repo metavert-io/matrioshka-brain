@@ -1,0 +1,11 @@
+{
+  "name": "braincam",
+  "edition": 2,
+  "scenes": [
+    "scenes/**/*.ts"
+  ],
+  "bakes": [],
+  "outputs": [],
+  "params": "daedala.params.json",
+  "daedala": ">=0.1.3"
+}

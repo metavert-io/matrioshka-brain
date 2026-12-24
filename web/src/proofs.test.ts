@@ -19,6 +19,8 @@ import {
   hex,
   hostOf,
   leafHash,
+  leavesUrl,
+  MAX_TX_VERSION,
   MEMO_PROGRAM,
   memoText,
   MESSAGES,
@@ -182,7 +184,7 @@ test('fetchTx asks getTransaction the right way and reads the reply', async () =
     jsonrpc: '2.0',
     id: 1,
     method: 'getTransaction',
-    params: [fx.SIGNATURE, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }],
+    params: [fx.SIGNATURE, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }],
   })
   assert.equal(await fetchTx(url, fx.SIGNATURE, reply(200, { jsonrpc: '2.0', id: 1, result: null })), null)
   await assert.rejects(fetchTx(url, fx.SIGNATURE, reply(200, { jsonrpc: '2.0', id: 1, error: { code: -32005, message: 'Node is behind' } })), /refused: Node is behind/)
@@ -190,6 +192,47 @@ test('fetchTx asks getTransaction the right way and reads the reply', async () =
   // The URL's key never reaches what a person reads.
   await assert.rejects(fetchTx(url, fx.SIGNATURE, reply(500, {})), (e: Error) => !e.message.includes('sekrit') && e.message.includes('rpc.example'))
   assert.equal(hostOf(url), 'rpc.example')
+})
+
+// Mainnet carries version-1 transactions (SIMD-0385). A node refuses one to
+// a request asking for less (error -32015), so an anchor sent as version 1
+// could only be verified when fetchTx asks for version 1.
+const V1_REPLY = JSON.parse(readFileSync(new URL('../../crates/fakes/fixtures/v1-tx-38h8nMuJ.json', import.meta.url), 'utf8')) as { result: Record<string, unknown> }
+
+test('version-1 replies read like any other', async () => {
+  assert.equal(MAX_TX_VERSION, 1)
+  // An anchor sent as version 1: its memo, signer, slot and time; verified.
+  const v1 = fx.getTransaction(fx.proof.memo, { version: 1 })
+  assert.equal(v1.version, 1)
+  // Shaped as a real answer: one balance per account, before and after,
+  // as on the recorded mainnet one.
+  const recorded = V1_REPLY.result as { meta: { preBalances: unknown[]; postBalances: unknown[] }; transaction: { message: { accountKeys: unknown[] } } }
+  for (const t of [v1, recorded]) {
+    assert.equal(t.meta.preBalances.length, t.transaction.message.accountKeys.length)
+    assert.equal(t.meta.postBalances.length, t.transaction.message.accountKeys.length)
+  }
+  assert.deepEqual([v1.meta.preBalances, v1.meta.postBalances], [[50_000_000, 521_498_880], [49_994_700, 521_498_880]])
+  const tx = parseTransaction(v1)!
+  assert.deepEqual(tx.memos, [fx.proof.memo])
+  assert.deepEqual(tx.signers, [fx.ANCHOR_KEY])
+  assert.deepEqual(await checkChain(fx.proof, tx), { ok: true })
+  // The recorded mainnet one (no memo; two signers, the fee payer first).
+  const real = parseTransaction(V1_REPLY.result)!
+  assert.deepEqual(real.memos, [])
+  assert.equal(real.succeeded, true)
+  assert.deepEqual(real.signers, ['AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51', '5AqFhRZjNxvh36V1g16e34K9XrDg66uhYCzaAB2sQr5R'])
+  assert.deepEqual([real.slot, real.block_time], [483_927_909, 1_797_797_060])
+  // fetchTx against an RPC that answers as a node does.
+  const node = (async (_url: string, init: RequestInit) => {
+    const max = (JSON.parse(String(init.body)) as { params: [string, { maxSupportedTransactionVersion?: number }] }).params[1].maxSupportedTransactionVersion
+    const body =
+      max === undefined || max < 1
+        ? { jsonrpc: '2.0', id: 1, error: { code: -32015, message: 'Transaction version (1) is not supported by the requesting client.' } }
+        : { jsonrpc: '2.0', id: 1, result: v1 }
+    return new Response(JSON.stringify(body), { status: 200 })
+  }) as unknown as typeof fetch
+  const got = await fetchTx('https://rpc.example', fx.SIGNATURE, node)
+  assert.deepEqual(got?.memos, [fx.proof.memo])
 })
 
 test('the checklist says which check passed or failed', () => {
@@ -224,6 +267,15 @@ test('record names, as RecordRef::parse reads them', () => {
   assert.match((parseRecord('x') as { error: string }).error, /Name a record/)
   assert.equal(recordName('journal:102'), 'journal record 102')
   assert.equal(recordName(`policy:${'ab'.repeat(32)}`), 'policy abababab…abab')
+  // The community edition's flags.
+  assert.deepEqual(parseRecord('community:screen.0012'), { record: 'community:screen.12' })
+  assert.deepEqual(parseRecord(' community:take.7 '), { record: 'community:take.7' })
+  assert.deepEqual(parseRecord('community:verdict.003'), { record: 'community:verdict.3' })
+  for (const bad of ['community:12', 'community:screen', 'community:screen.x', 'community:memo.1', 'community:screen.-1'])
+    assert.match((parseRecord(bad) as { error: string }).error, /community:screen/, bad)
+  assert.equal(recordName('community:screen.12'), 'the brain’s check 12')
+  assert.equal(recordName('community:take.7'), 'the brain’s take 7')
+  assert.equal(recordName('community:verdict.3'), 'the brain’s verdict at graduation 3')
 })
 
 test('content as a person reads it; Explorer links per network', () => {
@@ -233,4 +285,9 @@ test('content as a person reads it; Explorer links per network', () => {
   assert.equal(contentPreview('***'), null)
   assert.equal(explorerUrl('tx', 'abc', 'mainnet'), 'https://explorer.solana.com/tx/abc')
   assert.equal(explorerUrl('address', 'abc', 'devnet'), 'https://explorer.solana.com/address/abc?cluster=devnet')
+})
+
+test('every batch\u2019s leaves are published at one address, the batch a whole number', () => {
+  assert.equal(leavesUrl(9), '/api/anchors/9/leaves')
+  assert.equal(leavesUrl(9.7), '/api/anchors/9/leaves')
 })

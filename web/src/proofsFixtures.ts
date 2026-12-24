@@ -73,6 +73,7 @@ export function anchors(now: number): Anchors {
     format: 'mb-anchors/1',
     network: 'mainnet',
     anchor_key: ANCHOR_KEY,
+    anchor_key_pinned: true,
     state: { state: 'waiting', detail: 'Next batch in about 6 minutes.', last_batch: 11, last_landed_at: iso(now - 9 * 60_000), pending_leaves: 37, balance_lamports: 41_200_000, anchor_key: ANCHOR_KEY },
     pending_leaves: 37,
     batches: [
@@ -125,10 +126,34 @@ export const anchorsEmpty: Anchors = {
   batches: [],
 }
 
-/** A getTransaction result as Solana returns it (encoding "json",
- * maxSupportedTransactionVersion 0): a v0 message with the compute limit
- * and price, then one Memo instruction with no accounts. */
-export function getTransaction(memo: string, opts: { signer?: string; err?: unknown; slot?: number; blockTime?: number } = {}) {
+/** A getTransaction result as Solana returns it (encoding "json"): a v0
+ * message with the compute limit and price, then one Memo instruction with
+ * no accounts. With `version: 1`, as a version-1 transaction (SIMD-0385)
+ * reads: the limit and price in the message's transactionConfig instead of
+ * instructions, no lookup tables, so two accounts (the signer and the Memo
+ * program), each with its balances. */
+export function getTransaction(memo: string, opts: { signer?: string; err?: unknown; slot?: number; blockTime?: number; version?: 0 | 1 } = {}) {
+  const tx = getTransactionV0(memo, opts)
+  if (opts.version !== 1) return tx
+  const { addressTableLookups: _l, ...message } = tx.transaction.message
+  return {
+    ...tx,
+    meta: { ...tx.meta, preBalances: [50_000_000, 521_498_880], postBalances: [49_994_700, 521_498_880] },
+    transaction: {
+      ...tx.transaction,
+      message: {
+        ...message,
+        accountKeys: [opts.signer ?? ANCHOR_KEY, MEMO_PROGRAM],
+        header: { numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1, numRequiredSignatures: 1 },
+        instructions: [{ ...message.instructions[2], programIdIndex: 1 }],
+        transactionConfig: { priorityFee: 300, computeUnitLimit: 30_000, loadedAccountsDataSizeLimit: 67_108_864, heapSize: null },
+      },
+    },
+    version: 1,
+  }
+}
+
+function getTransactionV0(memo: string, opts: { signer?: string; err?: unknown; slot?: number; blockTime?: number }) {
   const le = (v: number, n: number) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) % 256)
   const limit = Uint8Array.from([2, ...le(30_000, 4)])
   const price = Uint8Array.from([3, ...le(10_000, 8)])

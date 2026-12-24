@@ -1,0 +1,11 @@
+{
+  "name": "Matrioshka Founder Badge",
+  "symbol": "FOUNDER",
+  "description": "A founder of Matrioshka-brain's community edition, one of 100. The badge can't be transferred or sold, and it gives no votes, rewards or rights.",
+  "image": "https://pump-matrioshka.metavert.io/badges/founder.png",
+  "external_url": "https://pump-matrioshka.metavert.io/#/holders/badge",
+  "properties": {
+    "category": "image",
+    "files": [{ "uri": "https://pump-matrioshka.metavert.io/badges/founder.png", "type": "image/png" }]
+  }
+}

@@ -230,7 +230,8 @@ impl Rpc {
         let r = self
             .call(
                 "getTransaction",
-                json!([sig, {"encoding": "json", "commitment": "confirmed", "maxSupportedTransactionVersion": 0}]),
+                json!([sig, {"encoding": "json", "commitment": "confirmed",
+                              "maxSupportedTransactionVersion": mb_types::MAX_TX_VERSION}]),
             )
             .await?;
         Ok(r["meta"]["logMessages"]

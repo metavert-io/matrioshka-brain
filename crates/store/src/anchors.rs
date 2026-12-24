@@ -17,6 +17,8 @@
 //! - `proposal`: [`canonical_json`] of `{id, policy_name, policy_hash, body,
 //!   author, session, model, memo_id, screen_id, agenda_id, evidence,
 //!   checks, sim, warnings, accepted, created_at}`.
+//! - `community` (the community edition's flags, after the rest):
+//!   [`crate::community_receipts`].
 //!
 //! A batch's leaves are in order: journal records by seq, then policies,
 //! models, memos and proposals each by when they were created. The content
@@ -126,7 +128,7 @@ const PROPOSAL_SQL: &str = "SELECT id, policy_name, policy_hash, body, author, s
 /// (ref, the committed JSON) for a row of `kind` (not journal).
 fn row_json(kind: Kind, r: &PgRow) -> (String, Value) {
     match kind {
-        Kind::Journal => unreachable!("journal rows commit their raw bytes"),
+        Kind::Journal | Kind::Community => unreachable!("not a row read here"),
         Kind::Policy => {
             let h = hex(&r.get::<Vec<u8>, _>("hash"));
             let v = json!({"name": r.get::<String, _>("name"), "version": r.get::<i32, _>("version"), "hash": h});
@@ -187,7 +189,7 @@ fn row_json(kind: Kind, r: &PgRow) -> (String, Value) {
 /// rows are committed in, for a database-held kind.
 fn kind_sql(kind: Kind) -> (&'static str, &'static str, &'static str) {
     match kind {
-        Kind::Journal => unreachable!("journal rows are read by seq"),
+        Kind::Journal | Kind::Community => unreachable!("not a row read here"),
         Kind::Policy => (
             POLICY_SQL,
             "encode(p.hash, 'hex')",
@@ -210,7 +212,7 @@ fn numeric_ref(r: &RecordRef) -> Option<i64> {
 /// (`$1`, text), using the table's key.
 fn lookup(kind: Kind) -> &'static str {
     match kind {
-        Kind::Journal => unreachable!("journal rows are read by seq"),
+        Kind::Journal | Kind::Community => unreachable!("not a row read here"),
         Kind::Policy => "p.hash = decode($1::text, 'hex')",
         Kind::Model => "p.hash = $1::text",
         Kind::Memo | Kind::Proposal => "p.id = ($1::text)::bigint",
@@ -272,6 +274,8 @@ pub async fn collect(pg: &PgPool, network: &str, cap: usize) -> anyhow::Result<V
             }
         }));
     }
+    let left = cap.saturating_sub(out.len());
+    out.extend(crate::community_receipts::collect(pg, network, left).await?);
     Ok(out)
 }
 
@@ -303,6 +307,7 @@ pub async fn unbatched(pg: &PgPool, network: &str) -> anyhow::Result<i64> {
             .await?;
         n += k;
     }
+    n += crate::community_receipts::unbatched(pg, network).await?;
     Ok(n)
 }
 
@@ -621,6 +626,9 @@ pub async fn current_content(pg: &PgPool, r: &RecordRef) -> anyhow::Result<Curre
     if matches!(r.kind, Kind::Journal | Kind::Memo | Kind::Proposal) && numeric_ref(r).is_none() {
         return Ok(Current::Missing);
     }
+    if r.kind == Kind::Community {
+        return crate::community_receipts::current(pg, r).await;
+    }
     if r.kind == Kind::Journal {
         let seq: i64 = r.reference.parse()?;
         let row: Option<(Option<Vec<u8>>,)> =
@@ -656,6 +664,7 @@ pub async fn about(pg: &PgPool, r: &RecordRef) -> anyhow::Result<Option<Value>> 
         return Ok(None);
     }
     Ok(match r.kind {
+        Kind::Community => crate::community_receipts::about(pg, r).await?,
         Kind::Journal => {
             let seq: i64 = r.reference.parse()?;
             sqlx::query("SELECT kind, at, policy FROM journal WHERE seq = $1")

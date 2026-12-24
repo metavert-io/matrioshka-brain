@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the local stack: TimescaleDB (Docker), the engine and the brain.
-# Needs in the environment: COINGECKO_API_KEY, MB_DB_PASSWORD, and optionally
-# HELIUS_API_KEY (live Solana state) and MB_OWNER_TOKEN (owner actions).
+# Keys come from the environment or .env, all optional: COINGECKO_API_KEY,
+# HELIUS_API_KEY, ANTHROPIC_API_KEY. The database's password and the owner's
+# token are Compose's (its `secrets` service) unless set here.
 # Ctrl-C stops the engine and the brain; the database keeps running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,10 +15,13 @@ if [ -f .env ]; then
   done < .env
 fi
 
-: "${COINGECKO_API_KEY:?set COINGECKO_API_KEY}"
-: "${MB_DB_PASSWORD:?set MB_DB_PASSWORD}"
+docker compose -p matrioshka up -d --wait db
+kept() { docker compose -p matrioshka exec -T db cat "/secrets/$1"; }
+if [ -z "${MB_DB_PASSWORD:-}" ]; then MB_DB_PASSWORD="$(kept db_password)"; fi
+if [ -z "${MB_OWNER_TOKEN:-}" ]; then MB_OWNER_TOKEN="$(kept owner_token)"; fi
+export MB_DB_PASSWORD MB_OWNER_TOKEN
 PORT="${MB_DB_PORT:-5440}"
-export DATABASE_URL="postgres://mb:${MB_DB_PASSWORD}@127.0.0.1:${PORT}/matrioshka"
+export DATABASE_URL="postgres://mb:${MB_DB_PASSWORD}@127.0.0.1:${PORT}/${MB_DB_NAME:-matrioshka}"
 export MB_DATA_DIR="${MB_DATA_DIR:-data}"
 export MB_ENGINE_SOCKET="${MB_ENGINE_SOCKET:-$MB_DATA_DIR/engine.sock}"
 # The engine's trading journal (the brain tails it), model artifacts, and
@@ -28,7 +32,6 @@ export MB_KILL_FILE="${MB_KILL_FILE:-$MB_DATA_DIR/KILL}"
 export MB_API_ADDR="${MB_API_ADDR:-127.0.0.1:4361}"
 if [ -d web/dist ]; then export MB_WEB_DIR="${MB_WEB_DIR:-web/dist}"; fi
 
-docker compose -p matrioshka up -d --wait db
 cargo build --release -p mb-brain -p mb-engine -p mb-cli
 mkdir -p "$MB_DATA_DIR/logs"
 

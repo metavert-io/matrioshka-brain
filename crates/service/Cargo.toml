@@ -17,7 +17,7 @@ mb-models.workspace = true
 mb-engine.workspace = true
 mb-chain.workspace = true
 mb-swig = { path = "../swig" }
-solana-message = "4.2"
+solana-message = { version = "4.2", features = ["wincode"] }
 anyhow.workspace = true
 axum.workspace = true
 chrono.workspace = true
@@ -25,6 +25,8 @@ futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+# The community edition: pump.fun's migrations over Solana's WebSocket.
+tokio-tungstenite.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 uuid.workspace = true
@@ -35,7 +37,27 @@ toml.workspace = true
 blake3.workspace = true
 sqlx.workspace = true
 reqwest.workspace = true
+# The community edition: sign-in checks and HMACs.
+hmac = "0.12"
+sha2 = "0.10"
+solana-signature = { version = "3.5", features = ["verify"] }
+# The Founder Badge: the brain co-signs a claim with the badge key.
+solana-keypair = "3.1"
+solana-signer = "3.0"
+# The live chain watch: Metaplex's metadata account for a classic mint.
+solana-address = { version = "2.7", features = ["curve25519", "decode"] }
+# Ask the Brain: one form (NFKC) for the text its checks read and holders see.
+unicode-normalization = "0.1"
+# Share cards and the Brain Brief: SVG drawn in code, rendered to PNG in Rust
+# (no browser, no network), with a bundled open-licence font (Urbanist, OFL).
+resvg = { version = "0.51", default-features = false, features = ["fontdb"] }
+# The same font reader resvg uses, to measure text for wrapping.
+skrifa = "0.50"
+# Posting to X: OAuth 1.0a signs each request with HMAC-SHA1.
+sha1 = "0.10"
 
 [dev-dependencies]
 mb-fakes.workspace = true
 tempfile.workspace = true
+litesvm = "0.18.3"
+flate2 = "1.1"

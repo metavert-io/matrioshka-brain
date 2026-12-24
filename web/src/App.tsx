@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { api, type Evidence, type LatencySeries, type Series, type Status } from './api'
 import { align } from './align'
 import { TimeChart, type ChartSeries } from './components/TimeChart'
-import { Attribution, Badge, Legend, Mark, Meter, Notice, PageHeader, Panel, StatTile, type Health, type TableData } from './components/ui'
+import { Attribution, Badge, Legend, Meter, Notice, PageHeader, Panel, StatTile, type Health, type TableData } from './components/ui'
 import { AGENT_DOCS_URL, REPO_URL, hideIntro, introHidden } from './intro'
 import { cantLoad } from './states'
 import { ago, bytes, clock, int, micros, nanos, num } from './format'
@@ -14,11 +14,45 @@ import { Execution } from './views/Execution'
 import { Lab } from './views/Lab'
 import { Proofs } from './views/Proofs'
 import { Agenda, Discover, MemoView, Opportunities } from './views/Agents'
+import { useLanding } from './community/landing'
+import { Nav } from './community/Nav'
+import { WalletChip } from './community/WalletChip'
+import { MissingKeys, OwnerChip } from './community/OwnCopy'
+import { HAS_TOKEN } from './community/site'
+import { CommunityRoute } from './community/CommunityRoute'
+import { onChainCredit } from './community/credit'
+import { DeveloperLinks, LegalLinks } from './community/Footer'
+import { useSessionWatch } from './community/sessionHooks'
+import { Brand } from './community/Brand'
+import { AskButton } from './community/ask/AskButton'
+import { AskHost } from './community/ask/AskHost'
+import { Bell } from './community/watch/Bell'
 
 // The Live view carries the wallet adapter; it loads only when opened.
 const Live = lazy(() => import('./views/Live').then((m) => ({ default: m.Live })))
+// The community edition's Brain Cam (three.js): loads only when opened.
+const BrainCam = lazy(() => import('./community/braincam/BrainCam'))
+// "Check a coin": loads only when opened.
+const CoinCheck = lazy(() => import('./community/check/CoinCheck'))
 // The owner's chat, likewise.
 const Chat = lazy(() => import('./views/Chat').then((m) => ({ default: m.Chat })))
+// The community edition's Developers pages and the owner's API usage and Ask insights: on demand.
+const Developers = lazy(() => import('./community/developers/DevelopersView'))
+const OwnerPages = lazy(() => import('./community/developers/Owner'))
+// Proof of Foresight under Developers (#/developers/pof…): on demand, with its text.
+const PofView = lazy(() => import('./community/developers/pof/PofView'))
+// A shared answer's page (/s/<id>) and a day's Brain Brief (/brief/<date>): on demand.
+const SharePages = lazy(() => import('./community/share/SharePages'))
+// Watchlists and the Telegram link: on demand.
+const WatchPage = lazy(() => import('./community/watch/WatchPage'))
+const TelegramPage = lazy(() => import('./community/watch/TelegramPage'))
+// The strategy lab on paper and the called-it record: on demand.
+const StrategyLab = lazy(() => import('./community/strategy/StrategyLab'))
+const RecordPage = lazy(() => import('./community/record/RecordPage'))
+// Narratives: the index and a narrative's page, on demand.
+const NarrativesView = lazy(() => import('./community/narratives/NarrativesView'))
+// Wallet Forensics: on demand.
+const ForensicsView = lazy(() => import('./community/forensics/ForensicsView'))
 
 const RANGES = [
   { label: '1 hour', hours: 1, bucket: 30 },
@@ -87,22 +121,11 @@ function toTable(x: number[], series: ChartSeries[], fmt: (v: number) => string)
 }
 
 export default function App() {
-  const route = useRoute()
+  const { route, community } = useLanding(useRoute())
   const status = usePoll(api.status, 2000)
   const s = status.data
   const rate = useEventRate(s)
-  const nav = [
-    { label: 'System', href: '#/', on: route.view === 'system' },
-    { label: 'Markets', href: '#/markets', on: route.view === 'markets' || route.view === 'asset' },
-    { label: 'Discover', href: '#/discover', on: route.view === 'discover' },
-    { label: 'Agenda', href: '#/agenda', on: route.view === 'agenda' || route.view === 'memo' },
-    { label: 'Opportunities', href: '#/opportunities', on: route.view === 'opportunities' },
-    { label: 'Execution', href: '#/execution', on: route.view === 'execution' },
-    { label: 'Lab', href: '#/lab', on: route.view === 'lab' },
-    { label: 'Proofs', href: '#/proofs', on: route.view === 'proofs' },
-    { label: 'Live', href: '#/live', on: route.view === 'live' },
-    { label: 'Chat', href: '#/chat', on: route.view === 'chat' },
-  ]
+  useSessionWatch(community === 'on')
 
   return (
     <div className="min-h-screen bg-bg text-ink">
@@ -111,35 +134,30 @@ export default function App() {
       </a>
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Mark className="h-8 w-8" />
-            <span className="text-xl font-medium tracking-tight">Matrioshka</span>
-          </div>
-          <nav aria-label="Views" className="scroll-x scroll-x-page order-last -mx-1 flex basis-full gap-5 overflow-x-auto px-1 text-sm whitespace-nowrap sm:order-none sm:ml-6 sm:basis-auto">
-            {nav.map((n) => (
-              <a
-                key={n.label}
-                href={n.href}
-                aria-current={n.on ? 'page' : undefined}
-                className={`pb-1 no-underline ${n.on ? 'border-b-2 border-accent font-medium text-ink' : 'text-muted hover:text-ink'}`}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
+          <Brand now={s?.now ?? null} error={!!status.error} />
+          <Nav route={route} community={community} />
           <div className="ml-auto flex items-center gap-4 text-sm text-muted">
-            {status.error ? (
-              <Badge health="critical" label="Brain unreachable" />
-            ) : s ? (
-              <Badge health="good" label={`Live · ${clock(new Date(s.now / 1000))}`} />
-            ) : (
-              <span>Connecting…</span>
-            )}
+            {community === 'on' && !(route.view === 'braincam' && route.stream) && <Bell />}
+            {community === 'on' && !(route.view === 'braincam' && route.stream) && <AskButton />}
+            {community === 'on' && (HAS_TOKEN ? <WalletChip /> : <OwnerChip />)}
           </div>
         </div>
       </header>
+      {community === 'on' && <AskHost hidden={route.view === 'braincam' && route.stream} />}
 
       <main id="main" className="mx-auto flex max-w-[1360px] flex-col gap-6 px-6 py-6">
+        {(route.view === 'system' || (route.view === 'braincam' && !route.stream)) && <MissingKeys />}
+        {route.view === 'community' && <CommunityRoute />}
+        {route.view === 'braincam' && (
+          <Suspense fallback={<p className="text-sm text-muted">Loading the Brain Cam…</p>}>
+            <BrainCam stream={route.stream} broadcast={route.broadcast} scale={route.scale} bloom={route.bloom} />
+          </Suspense>
+        )}
+        {route.view === 'check' && (
+          <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+            <CoinCheck mint={route.mint} />
+          </Suspense>
+        )}
         {route.view === 'system' && <SystemView s={s} rate={rate} error={status.error} />}
         {route.view === 'markets' && <Markets />}
         {route.view === 'asset' && <Asset address={route.address} />}
@@ -155,6 +173,16 @@ export default function App() {
             <Live />
           </Suspense>
         )}
+        {route.view === 'developers' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><Developers page={route.page} /></Suspense>}
+        {route.view === 'pof' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><PofView route={route} /></Suspense>}
+        {route.view === 'owner' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><OwnerPages page={route.page} /></Suspense>}
+        {(route.view === 'share' || route.view === 'brief') && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><SharePages route={route} /></Suspense>}
+        {route.view === 'watch' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><WatchPage /></Suspense>}
+        {route.view === 'telegram' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><TelegramPage /></Suspense>}
+        {route.view === 'strategy' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><StrategyLab /></Suspense>}
+        {route.view === 'record' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><RecordPage /></Suspense>}
+        {route.view === 'narratives' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><NarrativesView slug={route.slug} /></Suspense>}
+        {route.view === 'forensics' && <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}><ForensicsView parts={route.parts} /></Suspense>}
         {route.view === 'chat' && (
           <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
             <Chat />
@@ -163,6 +191,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-line">
+        <DeveloperLinks route={route} />
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-6 py-5 text-xs text-muted">
           <span>
             Market data from{' '}
@@ -173,8 +202,9 @@ export default function App() {
             <a href="https://www.geckoterminal.com" target="_blank" rel="noreferrer">
               GeckoTerminal
             </a>
-            . On-chain data from Solana mainnet via Helius.
+            .{onChainCredit(s, community)}
           </span>
+          <LegalLinks community={community} />
           {s && <span className="num">Contract v{s.contract}</span>}
         </div>
       </footer>

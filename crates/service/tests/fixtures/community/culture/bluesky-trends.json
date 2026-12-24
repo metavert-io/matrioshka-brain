@@ -1,0 +1,287 @@
+{
+ "recIdStr": "5515714060287362829",
+ "trends": [
+  {
+   "topic": "d0bc07fa4f1b",
+   "displayName": "Russia's war in Ukraine",
+   "description": "Users share frontline drone strikes, Japanese aid, EU sanctions, and Zelenskyy on stepping down.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/d0bc07fa4f1b",
+   "startedAt": "2026-12-19T22:24:26.486804+00:00",
+   "postCount": 544,
+   "status": "trending",
+   "category": "politics",
+   "actors": [
+    {
+     "did": "did:plc:invented0000000000000000",
+     "handle": "someone.example",
+     "displayName": "Someone Invented",
+     "avatar": "https://cdn.bsky.app/img/avatar/plain/invented.jpg"
+    }
+   ]
+  },
+  {
+   "topic": "2a605a68a46d",
+   "displayName": "Netanyahu supporters' Knesset protests",
+   "description": "Benjamin Netanyahu's supporters protest at the Knesset over Israel's leadership vote.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/2a605a68a46d",
+   "startedAt": "2026-12-19T19:24:19.541662+00:00",
+   "postCount": 1120,
+   "status": "cooling",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "ca26e81debf8",
+   "displayName": "JD Vance urges more babies",
+   "description": "In a Washington Post interview, the vice president explains why he wants Americans to have more children.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/ca26e81debf8",
+   "startedAt": "2026-12-18T14:49:29.557916+00:00",
+   "postCount": 2358,
+   "status": "cooling",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "df196540d768",
+   "displayName": "TV characters to the rescue",
+   "description": "Users name the cast of the last show they watched as their rescue team after a kidnapping.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/df196540d768",
+   "startedAt": "2026-12-19T13:04:22.698817+00:00",
+   "postCount": 2051,
+   "status": "cooling",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "19e2f1de0dd3",
+   "displayName": "2026 year in review",
+   "description": "Users and organizations share end-of-year recaps, newsletters, and reflections as they head into 2027.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/19e2f1de0dd3",
+   "startedAt": "2026-12-17T15:44:25.376423+00:00",
+   "postCount": 1519,
+   "status": "cooling",
+   "category": "other",
+   "actors": []
+  },
+  {
+   "topic": "929bdb51ef06",
+   "displayName": "Burnham condemns briefings against King",
+   "description": "Andy Burnham rebukes aides who criticized King Charles for questioning his House of Lords reform.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/929bdb51ef06",
+   "startedAt": "2026-12-17T10:24:22.749819+00:00",
+   "postCount": 3408,
+   "status": "cooling",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "dfcf3616aff3",
+   "displayName": "Hbomberguy releases \"Adobe Must Die\"",
+   "description": "The YouTube creator's long-awaited new video essay runs about four and a half hours.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/dfcf3616aff3",
+   "startedAt": "2026-12-20T02:04:23.492839+00:00",
+   "postCount": 571,
+   "status": "stale",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "d97df5adec52",
+   "displayName": "Avengers: Doomsday reviews",
+   "description": "Users share a Marvel fan's posts flipping from defending the film to calling it bad after viewing.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/d97df5adec52",
+   "startedAt": "2026-12-16T22:04:34.076634+00:00",
+   "postCount": 9929,
+   "status": "stale",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "8b17a313ecbd",
+   "displayName": "'How did y'all show up on Bluesky' meme",
+   "description": "Users repeat a viral question with humorous images showing how they arrived on the platform.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/8b17a313ecbd",
+   "startedAt": "2026-12-20T00:44:22.247079+00:00",
+   "postCount": 460,
+   "status": "stale",
+   "category": "culture",
+   "actors": []
+  },
+  {
+   "topic": "6d6ef12d751f",
+   "displayName": "Boreen daily trivia scores",
+   "description": "Users share their mileage from puzzle 016 of the English trivia game that rewards rare answers.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/6d6ef12d751f",
+   "startedAt": "2026-11-24T08:54:19.623256+00:00",
+   "postCount": 5392,
+   "status": "stale",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "38c1ccd5f604",
+   "displayName": "Senate college sports bill vote",
+   "description": "Senate vote on the Protect College Sports Act, which would give the NCAA antitrust protection.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/38c1ccd5f604",
+   "startedAt": "2026-12-20T06:54:19.262193+00:00",
+   "postCount": 165,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "bf6feb3b6c79",
+   "displayName": "Vance's 1945 communism claim",
+   "description": "At Turning Point Action, JD Vance claimed the 1945 victory ended communism, ignoring the USSR.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/bf6feb3b6c79",
+   "startedAt": "2026-12-19T20:24:20.261523+00:00",
+   "postCount": 1133,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "668fa4c26afa",
+   "displayName": "Melania Trump responds to Massie",
+   "description": "Lawmaker Thomas Massie said Epstein files hold embarrassing details about the first lady.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/668fa4c26afa",
+   "startedAt": "2026-12-18T21:54:21.497584+00:00",
+   "postCount": 2753,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "2fa45867e5d1",
+   "displayName": "DHS moves to deport Somali refugees",
+   "description": "Secretary Markwayne Mullin announces removal of all Somali nationals with refugee status and ends their TPS.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/2fa45867e5d1",
+   "startedAt": "2026-12-19T00:24:24.376249+00:00",
+   "postCount": 1915,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "6741dc4e7665",
+   "displayName": "ICE plans arrests of Somali refugees",
+   "description": "Immigration agents prepare nationwide detentions after a directive from Marco Rubio.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/6741dc4e7665",
+   "startedAt": "2026-12-19T02:14:25.231721+00:00",
+   "postCount": 818,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "65e96c0e9744",
+   "displayName": "Timothée Chalamet urges AI guardrails on SNL",
+   "description": "Timothée Chalamet went off-script during the Saturday Night Live goodnights to warn about AI.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/65e96c0e9744",
+   "startedAt": "2026-12-20T06:14:19.972257+00:00",
+   "postCount": 130,
+   "status": "stale",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "85774c767bb6",
+   "displayName": "Costco tariff refunds cut prices",
+   "description": "The retailer is passing much of a nearly $490 million recovery back to shoppers.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/85774c767bb6",
+   "startedAt": "2026-12-19T20:04:32.704999+00:00",
+   "postCount": 451,
+   "status": "stale",
+   "category": "business",
+   "actors": []
+  },
+  {
+   "topic": "1105fb9fea75",
+   "displayName": "Dune: Part Three hits theaters",
+   "description": "Denis Villeneuve's final chapter of the trilogy, adapting Dune Messiah, is now playing.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/1105fb9fea75",
+   "startedAt": "2026-12-17T12:54:23.776767+00:00",
+   "postCount": 1785,
+   "status": "stale",
+   "category": "entertainment",
+   "actors": []
+  },
+  {
+   "topic": "3d72d50ef34f",
+   "displayName": "Josh Allen taunting without penalty",
+   "description": "Bills quarterback Josh Allen flexed at a defender after a two-point conversion, and no flag was thrown.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/3d72d50ef34f",
+   "startedAt": "2026-12-19T17:04:23.799454+00:00",
+   "postCount": 236,
+   "status": "stale",
+   "category": "sports",
+   "actors": []
+  },
+  {
+   "topic": "419a2a1729f7",
+   "displayName": "Bucks' Gary Trent Jr. contract",
+   "description": "Milwaukee's deal with guard Gary Trent Jr. draws scrutiny over possible salary cap rule violations.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/419a2a1729f7",
+   "startedAt": "2026-12-20T01:44:19.007414+00:00",
+   "postCount": 171,
+   "status": "stale",
+   "category": "sports",
+   "actors": []
+  },
+  {
+   "topic": "a2fa9d2a75c1",
+   "displayName": "Thunder Rosa at AEW Worlds End",
+   "description": "Wrestling fans watch Thunder Rosa's match on the Buy In of AEW's pay-per-view event.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/a2fa9d2a75c1",
+   "startedAt": "2026-12-19T15:14:21.867932+00:00",
+   "postCount": 231,
+   "status": "stale",
+   "category": "sports",
+   "actors": []
+  },
+  {
+   "topic": "7c85acaadd50",
+   "displayName": "Moxley's AEW Worlds End promo",
+   "description": "Wrestling fans praise Jon Moxley's emotional backstage monologue, including mention of his mom's chemo.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/7c85acaadd50",
+   "startedAt": "2026-12-20T00:14:24.650506+00:00",
+   "postCount": 272,
+   "status": "stale",
+   "category": "sports",
+   "actors": []
+  },
+  {
+   "topic": "551437ad817d",
+   "displayName": "Rick Scott criticizes Canadian healthcare",
+   "description": "Republican Sen. Rick Scott says people in Canada are dying while waiting for 'free' care.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/551437ad817d",
+   "startedAt": "2026-12-05T20:14:20.890481+00:00",
+   "postCount": 6340,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  },
+  {
+   "topic": "bb38da16a219",
+   "displayName": "Home Christmas tree decorating",
+   "description": "Users share photos of their own decorated trees and holiday lights as the season gets going.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/bb38da16a219",
+   "startedAt": "2026-12-03T03:04:25.721362+00:00",
+   "postCount": 7839,
+   "status": "stale",
+   "category": "culture",
+   "actors": []
+  },
+  {
+   "topic": "0ecddd95034e",
+   "displayName": "Vance's \"three steps forward\" remark",
+   "description": "JD Vance said that every step back is followed by turning around and taking three steps forward.",
+   "link": "/profile/did:plc:qrz3lhbyuxbeilrc6nekdqme/feed/0ecddd95034e",
+   "startedAt": "2026-12-19T21:44:33.424682+00:00",
+   "postCount": 477,
+   "status": "stale",
+   "category": "politics",
+   "actors": []
+  }
+ ]
+}

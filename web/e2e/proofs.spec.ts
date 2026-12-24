@@ -4,7 +4,7 @@
 // record, a failing transaction, a batch not landed yet, a record not in a
 // batch yet, and the proof links from the other views.
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { checkAfterEach, mockApi, noOverflow, type Overrides } from './mockApi.ts'
+import { checkAfterEach, markRelayMocked, mockApi, noOverflow, type Overrides, expectCurrent } from './mockApi.ts'
 import * as pf from '../src/proofsFixtures.ts'
 import { memoText } from '../src/proofs.ts'
 
@@ -12,12 +12,19 @@ checkAfterEach()
 
 type Rpc = { bodies: unknown[] }
 
-/** Mocks Solana's public RPCs; every other Solana host is refused, so a
- * test can never reach a real one. `answer` is the getTransaction result
- * (null: not found), or 'down' to fail the request. */
+/** Mocks Solana's public RPCs and this site's relay (mainnet's default:
+ * the public RPC refuses web pages); every other Solana host is refused,
+ * so a test can never reach a real one. `answer` is the getTransaction
+ * result (null: not found), or 'down' to fail the request. */
 async function mockRpc(page: Page, answer: unknown | 'down'): Promise<Rpc> {
   const rpc: Rpc = { bodies: [] }
   await page.route(/solana\.com/, (route) => route.abort())
+  markRelayMocked(page)
+  await page.route('**/api/community/rpc', async (route: Route) => {
+    rpc.bodies.push(route.request().postDataJSON())
+    if (answer === 'down') return route.abort()
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: answer }) })
+  })
   await page.route(/^https:\/\/api\.(mainnet-beta|devnet)\.solana\.com\/?$/, async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' } })
     rpc.bodies.push(route.request().postDataJSON())
@@ -55,6 +62,10 @@ test('recent batches, the anchor key and what is waiting', async ({ page }) => {
   await expect(eleven).toContainText('memo 12')
   await expect(eleven).toContainText('not yet')
   await expect(batches.locator('[data-k=anchor-key]')).toHaveText(pf.ANCHOR_KEY)
+  // PoF Phase 0: the key is pinned, and every batch's leaves are a link away.
+  await expect(batches.locator('[data-k=anchor-key-pinned]')).toContainText('anchoring refuses any other key')
+  await expect(nine.locator('[data-k=leaves]')).toHaveAttribute('href', '/api/anchors/9/leaves')
+  await expect(eleven.locator('[data-k=leaves]')).toHaveAttribute('href', '/api/anchors/11/leaves')
   await expect(batches).toContainText('37 records')
   await expect(batches).toContainText('Solana mainnet')
   await expect(batches).toContainText('0.0412 SOL left for fees')
@@ -91,7 +102,7 @@ test('look a record up, then verify it on Solana from the browser', async ({ pag
   const button = checks(page).getByRole('button', { name: 'Verify on Solana' })
   const box = await button.boundingBox()
   expect(box!.height, 'a touch-sized button').toBeGreaterThanOrEqual(44)
-  await expect(checks(page)).toContainText('Asks api.mainnet-beta.solana.com')
+  await expect(checks(page)).toContainText('through this site’s relay (Solana’s public RPC refuses web pages)')
   await button.click()
   await expect(checks(page).locator('[data-verify]')).toHaveAttribute('data-verify', 'verified')
   await expect(checks(page).locator('[data-verify]')).toContainText('Verified on Solana')
@@ -105,10 +116,21 @@ test('look a record up, then verify it on Solana from the browser', async ({ pag
       jsonrpc: '2.0',
       id: 1,
       method: 'getTransaction',
-      params: [pf.SIGNATURE, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }],
+      params: [pf.SIGNATURE, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }],
     },
   ])
   await noOverflow(page)
+})
+
+test('an anchor sent as a version-1 transaction verifies too', async ({ page }) => {
+  // A node refuses a version-1 transaction to a request asking for less
+  // (SIMD-0385); the page asks for version 1, so it gets the transaction.
+  const rpc = await mockRpc(page, pf.getTransaction(pf.proof.memo, { version: 1 }))
+  await open(page, '#/proofs/journal:102')
+  await checks(page).getByRole('button', { name: 'Verify on Solana' }).click()
+  await expect(checks(page).locator('[data-verify]')).toHaveAttribute('data-verify', 'verified')
+  for (const id of ['landed', 'signer', 'chain_memo', 'landing']) await expect(checkState(page, id)).toHaveAttribute('data-state-check', 'pass')
+  expect((rpc.bodies[0] as { params: [string, { maxSupportedTransactionVersion: number }] }).params[1].maxSupportedTransactionVersion).toBe(1)
 })
 
 test('a tampered record is not verified, and Solana is never asked', async ({ page }) => {
@@ -216,7 +238,7 @@ test('another signer, and an RPC that is down, are said plainly', async ({ page 
   await page.reload()
   await checks(page).getByRole('button', { name: 'Verify on Solana' }).click()
   await expect(checks(page).locator('[data-verify]')).toHaveAttribute('data-verify', 'unreachable')
-  await expect(checks(page).locator('[data-verify]')).toContainText("Couldn't check on Solana: api.mainnet-beta.solana.com didn't answer")
+  await expect(checks(page).locator('[data-verify]')).toContainText(/Couldn't check on Solana: .+ didn't answer/)
 })
 
 test('a batch not landed yet: the offline checks pass, the rest waits', async ({ page }) => {
@@ -263,7 +285,7 @@ test('records in the other views link to their proofs', async ({ page }) => {
   await link.click()
   await expect(page).toHaveURL(new RegExp(`#/proofs/${record}$`))
   await expect(page.getByRole('heading', { level: 1, name: 'Proofs' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Proofs', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expectCurrent(page, 'Proofs')
 
   await page.goto('/#/memo/17')
   await expect(page.locator('a[data-proof="memo:17"]')).toBeVisible()

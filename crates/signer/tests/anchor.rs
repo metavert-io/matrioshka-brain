@@ -155,14 +155,14 @@ fn the_anchor_policy_signs_a_valid_memo_tx_with_the_anchor_key() {
     assert_eq!(last.account.as_deref(), Some(ANCHOR_ACCOUNT));
     assert_eq!(last.verdict, "signed");
     assert_eq!(last.purpose.as_deref(), Some("batch 1"));
-    // 5,000 for the signature + 30,000 units × 50,000 micro-lamports.
-    assert_eq!(last.outflow.as_ref().unwrap().lamports, 5_000 + 1_500);
+    // 5,000 for the signature + 60,000 units × 50,000 micro-lamports.
+    assert_eq!(last.outflow.as_ref().unwrap().lamports, 5_000 + 3_000);
     assert!(last.programs.contains(&MEMO.to_string()));
     let v = t.ask(json!({"op": "anchor_pubkey"}));
     assert_eq!(
         v,
         json!({"ok": true, "pubkey": t.anchor.to_string(),
-               "left": {"tx": 299, "lamports": 3_000_000 - 6_500}})
+               "left": {"tx": 299, "lamports": 3_000_000 - 8_000}})
     );
 }
 
@@ -343,9 +343,9 @@ fn the_daily_transaction_cap_holds_and_is_rebuilt_after_a_restart() {
 
 #[test]
 fn the_daily_fee_cap_holds_and_is_rebuilt_after_a_restart() {
-    // Two anchors at 6,500 lamports fit in 18,100; a third doesn't.
+    // Two anchors at 8,000 lamports fit in 21,100; a third doesn't.
     let limits = AnchorLimits {
-        max_lamports_per_day: 18_100,
+        max_lamports_per_day: 21_100,
         ..AnchorLimits::default()
     };
     let t = T::new(limits);
@@ -353,11 +353,11 @@ fn the_daily_fee_cap_holds_and_is_rebuilt_after_a_restart() {
     signed_by(&t.sign_anchor(&t.anchor_tx(50_000)), &t.anchor);
     refused(
         &t.sign_anchor(&t.anchor_tx(50_000)),
-        "anchor cap reached: a fee of up to 6500 lamports, 5100 left of 18100",
+        "anchor cap reached: a fee of up to 8000 lamports, 5100 left of 21100",
     );
     let t = t.restart(limits, clock);
     refused(&t.sign_anchor(&t.anchor_tx(50_000)), "anchor cap reached");
-    // A cheaper one still fits what is left (5,000 + 30 lamports), and
+    // A cheaper one still fits what is left (5,000 + 60 lamports), and
     // then nothing does.
     signed_by(&t.sign_anchor(&t.anchor_tx(1_000)), &t.anchor);
     refused(&t.sign_anchor(&t.anchor_tx(0)), "anchor cap reached");
@@ -499,5 +499,86 @@ fn a_signed_anchor_lands_in_litesvm() {
         meta.logs
     );
     let fee = 1_000_000_000 - svm.get_account(&t.anchor).unwrap().lamports;
-    assert_eq!(fee, 6_500, "the fee the policy counted");
+    assert_eq!(fee, 8_000, "the fee the policy counted");
+}
+
+/// Anchor-only (the community edition): the anchor key and no session key.
+/// Anchors are signed under the same policy and caps (rebuilt after a
+/// restart); everything the session key would do is refused, with the
+/// reason journaled, and a trade paid by any key is never signed.
+#[test]
+fn an_anchor_only_signer_signs_anchors_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("j.jsonl");
+    let anchor_key = SessionKey::generate();
+    let anchor = anchor_key.pubkey();
+    let limits = AnchorLimits {
+        max_tx_per_day: 2,
+        ..AnchorLimits::default()
+    };
+    let s = Signer::anchor_only_with_clock(
+        copy(&anchor_key),
+        limits,
+        Journal::open(&path).unwrap(),
+        clock,
+    )
+    .unwrap();
+    assert!(s.is_anchor_only());
+    assert_eq!(s.pubkey(), None);
+    assert_eq!(s.anchor_pubkey(), Some(anchor));
+    let ask = |s: &Signer, v: Value| s.handle(&v.to_string());
+    let tx = mb_chain::anchor_tx(&anchor, &memo(), Hash::new_from_array([4; 32]), 1_000);
+    signed_by(
+        &ask(&s, json!({"op": "sign_anchor", "tx": b64(&tx)})),
+        &anchor,
+    );
+    assert_eq!(
+        ask(&s, json!({"op": "anchor_pubkey"})),
+        json!({"ok": true, "pubkey": anchor.to_string(),
+               "left": {"tx": 1, "lamports": 3_000_000 - 5_060}})
+    );
+    // The session key's ops: nothing to answer with, nothing signed.
+    let no = json!({"ok": false, "error": mb_signer::ANCHOR_ONLY});
+    for op in ["pubkey", "mandate", "reload"] {
+        assert_eq!(ask(&s, json!({"op": op})), no, "{op}");
+    }
+    // A trade paid by the anchor key, and the anchor itself, through `sign`.
+    let a = swap_accounts(anchor);
+    for t in [unsigned(&[buy_exact(&a, SOL / 10)], &anchor), tx.clone()] {
+        refused(
+            &ask(&s, json!({"op": "sign", "tx": b64(&t)})),
+            "anchor-only",
+        );
+    }
+    // A trade through `sign_anchor` is still refused by the anchor policy.
+    refused(
+        &ask(
+            &s,
+            json!({"op": "sign_anchor", "tx": b64(&unsigned(&[buy_exact(&a, SOL / 10)], &anchor))}),
+        ),
+        "",
+    );
+    let e = Journal::open(&path).unwrap().entries().unwrap();
+    let signed: Vec<&Entry> = e.iter().filter(|e| e.verdict == "signed").collect();
+    assert_eq!(signed.len(), 1);
+    assert_eq!(signed[0].account.as_deref(), Some(ANCHOR_ACCOUNT));
+    assert!(
+        e.iter()
+            .filter(|e| e.op == "sign")
+            .all(|e| e.verdict == "refused" && e.reason.as_deref() == Some(mb_signer::ANCHOR_ONLY))
+    );
+    // Restarted: the cap still counts the anchor signed before.
+    drop(s);
+    let s =
+        Signer::anchor_only_with_clock(anchor_key, limits, Journal::open(&path).unwrap(), clock)
+            .unwrap();
+    assert_eq!(ask(&s, json!({"op": "anchor_pubkey"}))["left"]["tx"], 1);
+    signed_by(
+        &ask(&s, json!({"op": "sign_anchor", "tx": b64(&tx)})),
+        &anchor,
+    );
+    refused(
+        &ask(&s, json!({"op": "sign_anchor", "tx": b64(&tx)})),
+        "anchor cap reached",
+    );
 }

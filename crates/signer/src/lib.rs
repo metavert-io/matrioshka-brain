@@ -49,6 +49,14 @@
 //! message digest, the verdict, the outflow and programs, the signature;
 //! never key material). Anchor ops carry `"account":"anchor"`, and a signed
 //! anchor's `outflow.lamports` is its fee.
+//!
+//! ## Anchor-only
+//! [`Signer::anchor_only`] holds the anchor key and no session key at all:
+//! a site that only seals its records (the community edition) runs without
+//! any key that could trade. `anchor_pubkey` and `sign_anchor` work as
+//! above; `pubkey`, `mandate`, `sign` and `reload` answer
+//! `{"ok":false,"error":"anchor-only: …"}` (`sign` as `refused`), and no
+//! mandate is read.
 
 pub mod key;
 pub mod policy;
@@ -72,6 +80,10 @@ use policy::{AnchorLeft, AnchorLimits, Outflow};
 
 /// The journal's `account` for anchor ops.
 pub const ANCHOR_ACCOUNT: &str = "anchor";
+
+/// What an anchor-only signer answers the session key's ops.
+pub const ANCHOR_ONLY: &str =
+    "anchor-only: this signer holds no session key, so it signs nothing but anchors";
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
@@ -188,7 +200,8 @@ struct Anchor {
 }
 
 pub struct Signer {
-    key: SessionKey,
+    /// The session key; `None` for an anchor-only signer.
+    key: Option<SessionKey>,
     anchor: Option<Anchor>,
     mandate: RwLock<Mandate>,
     /// Where `reload` reads the mandate from; None: `reload` is refused.
@@ -231,7 +244,7 @@ impl Signer {
             })
             .collect();
         Ok(Self {
-            key,
+            key: Some(key),
             anchor: None,
             mandate: RwLock::new(mandate),
             mandate_file: None,
@@ -241,8 +254,42 @@ impl Signer {
         })
     }
 
-    pub fn pubkey(&self) -> solana_address::Address {
-        self.key.pubkey()
+    /// The session key's public key; `None` for an anchor-only signer.
+    pub fn pubkey(&self) -> Option<solana_address::Address> {
+        self.key.as_ref().map(SessionKey::pubkey)
+    }
+
+    /// A signer that holds only the anchor key (no session key, no
+    /// mandate): it signs anchors and nothing else. Anchors it signed in the
+    /// last 24 hours are read back from the journal, as [`Signer::with_anchor`]
+    /// does.
+    pub fn anchor_only(anchor: SessionKey, limits: AnchorLimits, journal: Journal) -> Result<Self> {
+        Self::anchor_only_with_clock(anchor, limits, journal, now_ms)
+    }
+
+    pub fn anchor_only_with_clock(
+        anchor: SessionKey,
+        limits: AnchorLimits,
+        journal: Journal,
+        clock: fn() -> u64,
+    ) -> Result<Self> {
+        Self {
+            key: None,
+            anchor: None,
+            // Never used: nothing but anchors is signed, and `mandate` and
+            // `reload` refuse.
+            mandate: RwLock::new(Mandate::c2_default()),
+            mandate_file: None,
+            journal,
+            ledger: Mutex::new(vec![]),
+            clock,
+        }
+        .with_anchor(anchor, limits)
+    }
+
+    /// Whether this signer holds no session key.
+    pub fn is_anchor_only(&self) -> bool {
+        self.key.is_none()
     }
 
     /// Gives the signer an anchor key with `limits`. Anchors it signed in
@@ -250,7 +297,7 @@ impl Signer {
     /// across restarts. Refuses the session key itself.
     pub fn with_anchor(mut self, key: SessionKey, limits: AnchorLimits) -> Result<Self> {
         anyhow::ensure!(
-            key.pubkey() != self.key.pubkey(),
+            self.pubkey() != Some(key.pubkey()),
             "the anchor key must not be the session key"
         );
         let ledger = self
@@ -286,6 +333,7 @@ impl Signer {
     /// Reads the mandate file again; keeps the old mandate unless the new
     /// one validates and is granted to this key.
     pub fn reload(&self) -> Result<Mandate> {
+        let key = self.key.as_ref().context(ANCHOR_ONLY)?;
         let path = self
             .mandate_file
             .as_ref()
@@ -293,7 +341,7 @@ impl Signer {
         let s =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let m = Mandate::from_json(&s)?;
-        check_mandate(&m, &self.key)?;
+        check_mandate(&m, key)?;
         *self.mandate.write().unwrap() = m.clone();
         Ok(m)
     }
@@ -344,10 +392,13 @@ impl Signer {
             Err(_) => return self.error(now, "?", "request is not JSON"),
         };
         let op = req["op"].as_str().unwrap_or("").to_string();
+        if self.key.is_none() && matches!(op.as_str(), "pubkey" | "mandate" | "reload") {
+            return self.error(now, &op, ANCHOR_ONLY);
+        }
         match op.as_str() {
             "pubkey" => {
                 self.journal_read(now, &op);
-                json!({"ok": true, "pubkey": self.key.pubkey().to_string()})
+                json!({"ok": true, "pubkey": self.pubkey().map(|k| k.to_string())})
             }
             "mandate" => {
                 self.journal_read(now, &op);
@@ -423,6 +474,21 @@ impl Signer {
         let purpose = req["purpose"]
             .as_str()
             .map(|s| s.chars().take(200).collect());
+        let Some(key) = &self.key else {
+            let _ = self.journal.append(&Entry {
+                ts_ms: now,
+                op: "sign".into(),
+                account: None,
+                purpose,
+                message: None,
+                verdict: "refused".into(),
+                reason: Some(ANCHOR_ONLY.into()),
+                signature: None,
+                outflow: None,
+                programs: vec![],
+            });
+            return json!({"ok": false, "refused": ANCHOR_ONLY});
+        };
         let Some(tx_b64) = req["tx"].as_str() else {
             return self.error(now, "sign", "sign needs \"tx\"");
         };
@@ -451,7 +517,7 @@ impl Signer {
         let mut ledger = self.ledger.lock().unwrap();
         let mandate = self.mandate();
         let left = self.left(&mandate, &ledger, now);
-        let verdict = policy::check(&mandate, &self.key.pubkey(), &tx, &left);
+        let verdict = policy::check(&mandate, &key.pubkey(), &tx, &left);
         let out = match verdict {
             Err(r) => {
                 entry.verdict = "refused".into();
@@ -463,7 +529,7 @@ impl Signer {
             }
             Ok(a) => a,
         };
-        let sig: Signature = self.key.sign(&message);
+        let sig: Signature = key.sign(&message);
         tx.signatures = vec![sig];
         entry.verdict = "signed".into();
         entry.signature = Some(sig.to_string());

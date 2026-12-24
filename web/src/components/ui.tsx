@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 
 /** Where a panel's data comes from; CoinGecko is credited beside every panel that uses it. */
-export type Source = 'coingecko' | 'solana' | 'brain' | 'jupiter'
+export type Source = 'coingecko' | 'solana' | 'brain' | 'jupiter' | 'jupiter_price' | 'github'
 
 const SOURCES: Record<Source, ReactNode> = {
   coingecko: (
@@ -23,6 +23,22 @@ const SOURCES: Record<Source, ReactNode> = {
       Hop quotes from{' '}
       <a href="https://dev.jup.ag" target="_blank" rel="noreferrer">
         Jupiter
+      </a>
+    </>
+  ),
+  jupiter_price: (
+    <>
+      SOL price from{' '}
+      <a href="https://jup.ag" target="_blank" rel="noreferrer">
+        Jupiter
+      </a>
+    </>
+  ),
+  github: (
+    <>
+      Code facts from{' '}
+      <a href="https://github.com" target="_blank" rel="noreferrer">
+        GitHub
       </a>
     </>
   ),
